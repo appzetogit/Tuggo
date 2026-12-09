@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "db": "node scripts/db.js",
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
+    "dev": "node init && node --watch src/server.js",
+    "start": "node init && node src/server.js",
     "seed": "node seed/index.js",
     "seed:demo": "node seed/demo.js && node seed/demo-cars.js && node seed/demo-booking.js",
     "test": "vitest run",
