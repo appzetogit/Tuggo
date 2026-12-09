@@ -11,6 +11,7 @@ try {
   logger.error(`Database connect nahi hua (pehle "npm run db" chalayein): ${err.message}`);
   process.exit(1);
 }
+if (env.OTP_FIXED_CODE) logger.warn('OTP_FIXED_CODE set hai: har account ka OTP fixed hai. Sirf testing ke liye, launch se pehle hatayein');
 const server = app.listen(env.PORT, () => logger.info(`API running on http://localhost:${env.PORT}/api/v1`));
 const jobs = startJobs();
 

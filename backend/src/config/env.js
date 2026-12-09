@@ -10,6 +10,8 @@ const schema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   // Nginx/load balancer ke peeche: kitne proxy hops (0 = koi nahi). Isi se rate limit asli IP dekhta hai
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  // SIRF testing: set karne par login OTP hamesha yahi code hota hai (SMS nahi jata). Launch se pehle khali karein
+  OTP_FIXED_CODE: z.string().regex(/^\d{4,6}$/, '4 se 6 digit').optional().or(z.literal('').transform(() => undefined)),
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
