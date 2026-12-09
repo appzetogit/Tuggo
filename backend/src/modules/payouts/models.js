@@ -11,6 +11,7 @@ const earningSchema = new mongoose.Schema(
     gross: { type: Number, required: true },
     commission: { type: Number, required: true }, // admin ka hissa
     amount: { type: Number, required: true }, // owner ka hissa
+    tax: { type: Number, default: 0 }, // user se liya tax; platform ko sarkar ko dena hai
     availableAt: { type: Date, required: true },
     payoutId: { type: ObjectId, default: null, index: true },
   },

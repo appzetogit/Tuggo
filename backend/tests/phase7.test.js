@@ -57,7 +57,11 @@ describe('reports and notifications', () => {
 
   it('report groups and CSV is formula safe', async () => {
     const rows = (await get(admin, `/admin/stats/report?by=city&from=${day}&to=${day}`).expect(200)).body.data;
-    expect(rows).toEqual([{ label: 'Other', entries: 1, gross: 100000, commission: 10000, owner: 90000 }]);
+    expect(rows).toEqual([{ label: 'Other', entries: 1, gross: 100000, commission: 10000, owner: 90000, tax: 0 }]);
+    const byDay = (await get(admin, `/admin/stats/report?by=day&from=${day}&to=${day}`).expect(200)).body.data;
+    expect(byDay).toEqual([{ label: day, entries: 1, gross: 100000, commission: 10000, owner: 90000, tax: 0 }]);
+    const byModel = (await get(admin, `/admin/stats/report?by=model&from=${day}&to=${day}`).expect(200)).body.data;
+    expect(byModel.map((r) => r.label)).toEqual(['Unknown']); // is test ki car DB me nahi
     const csv = await get(admin, `/admin/stats/report?by=owner&from=${day}&to=${day}&format=csv`).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain(`"'=HYPERLINK(""x"") (9000000070)"`);

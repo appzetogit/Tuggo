@@ -8,7 +8,7 @@ import { filePath, saveFile, uploadSingle } from '../kyc/storage.js';
 import { Booking } from './booking.model.js';
 import { createBookingReview } from '../reviews/review.routes.js';
 import { assertStatus, cancel, collectDues, move, newOtp, reportIssue, returnCharges, returnOtpValid, saveBooking } from './booking.service.js';
-import { bookingView } from './booking.view.js';
+import { bookingView, bookingViews } from './booking.view.js';
 
 export const ownerBookingRouter = Router();
 ownerBookingRouter.use(requireRole('owner'));
@@ -44,7 +44,7 @@ async function checkOtp(booking, given, expected) {
 
 ownerBookingRouter.get('/', async (req, res) => {
   const bookings = await Booking.find(mine(req)).sort({ createdAt: -1 }).limit(100);
-  res.json({ success: true, data: await Promise.all(bookings.map((b) => bookingView(b, 'owner'))) });
+  res.json({ success: true, data: await bookingViews(bookings, 'owner') });
 });
 
 ownerBookingRouter.get('/:id', async (req, res) => {
@@ -90,9 +90,8 @@ ownerBookingRouter.post('/:id/handover', async (req, res) => {
   const booking = await find(req);
   assertStatus(booking, 'confirmed');
   const now = new Date();
-  if (now < booking.start - 3_600_000 || now > booking.end) {
-    throw new ApiError(409, 'Handover start time se 1 ghanta pehle se hi ho sakta hai');
-  }
+  if (now < booking.start - 3_600_000) throw new ApiError(409, 'Handover start time se 1 ghanta pehle se hi ho sakta hai');
+  if (now > booking.end) throw new ApiError(409, 'Booking ka time khatam ho gaya, handover nahi ho sakta');
   await checkOtp(booking, body.otp, booking.startOtp);
   booking.pickup = { at: now, odometer: body.odometer, fuelPercent: body.fuelPercent };
   booking.issue = undefined;

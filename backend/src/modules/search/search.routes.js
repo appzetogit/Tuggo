@@ -11,7 +11,7 @@ import { endOf, MAX_UNITS, quote } from '../pricing/pricing.js';
 import { getSettings, radiusFor } from '../settings/radius.js';
 import { ratingSummaryFor } from '../reviews/review.model.js';
 import { listCarReviews } from '../reviews/review.routes.js';
-import { visibleCarFilter } from './visibility.js';
+import { findVisibleCar, visibleCarFilter, visibleOwnerStages } from './visibility.js';
 
 const start = z.coerce.date().refine((d) => d > new Date(), 'Start time future me hona chahiye');
 const plan = z.enum(PLAN_TYPES);
@@ -71,7 +71,7 @@ userCarRouter.get('/', async (req, res) => {
   const rule = await radiusFor({ lat: q.lat, lng: q.lng }, q.radiusKm);
   const end = q.start ? endOf(q.plan, q.qty, q.start) : undefined;
 
-  const filter = await visibleCarFilter(end);
+  const filter = visibleCarFilter(end);
   if (q.plan) filter[`plans.${q.plan}.price`] = { $gt: 0 };
   if (q.start) {
     filter[`plans.${q.plan}.minUnits`] = { $lte: q.qty };
@@ -91,6 +91,7 @@ userCarRouter.get('/', async (req, res) => {
         query: filter,
       },
     },
+    ...visibleOwnerStages(),
     { $facet: { items: [{ $skip: (q.page - 1) * q.limit }, { $limit: q.limit }], count: [{ $count: 'n' }] } },
   ]);
 
@@ -115,7 +116,7 @@ userCarRouter.get('/', async (req, res) => {
 });
 
 const findVisible = async (id, validUntil) => {
-  const car = await Car.findOne({ ...(await visibleCarFilter(validUntil)), _id: id });
+  const car = await findVisibleCar(id, validUntil);
   if (!car) throw new ApiError(404, 'Car available nahi hai');
   return car;
 };

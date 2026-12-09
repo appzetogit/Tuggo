@@ -5,7 +5,7 @@ import { ApiError } from '../../utils/ApiError.js';
 import { validateId } from '../../utils/validateId.js';
 import { audit } from '../audit/audit.js';
 import { Car } from '../cars/car.model.js';
-import { visibleCarFilter } from '../search/visibility.js';
+import { visibleCarFilter, visibleOwnerStages } from '../search/visibility.js';
 import { City, getSettings } from './radius.js';
 
 const km = z.number().min(1).max(500);
@@ -66,9 +66,10 @@ radiusRouter.get('/preview', async (req, res) => {
         distanceField: 'distance',
         maxDistance: q.radiusKm * 1000,
         spherical: true,
-        query: await visibleCarFilter(),
+        query: visibleCarFilter(),
       },
     },
+    ...visibleOwnerStages(),
     { $limit: 200 },
   ]);
   res.json({

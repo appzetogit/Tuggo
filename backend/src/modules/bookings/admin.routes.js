@@ -8,7 +8,7 @@ import { Review } from '../reviews/review.model.js';
 import { User } from '../users/user.model.js';
 import { Booking, CHARGE_TYPES, STATUSES } from './booking.model.js';
 import { assertStatus, cancel, collectDues, complete, move, overdueFilter, returnCharges, saveBooking } from './booking.service.js';
-import { bookingView } from './booking.view.js';
+import { bookingView, bookingViews } from './booking.view.js';
 import { bookingPhotoPath } from './owner.routes.js';
 
 export const adminBookingRouter = Router();
@@ -51,7 +51,7 @@ adminBookingRouter.get('/', async (req, res) => {
     Booking.find(filter).sort({ createdAt: -1, _id: -1 }).skip((query.page - 1) * query.limit).limit(query.limit),
     Booking.countDocuments(filter),
   ]);
-  const items = await Promise.all(bookings.map((b) => bookingView(b, 'admin')));
+  const items = await bookingViews(bookings, 'admin');
   res.json({ success: true, data: { items, total, page: query.page, limit: query.limit } });
 });
 

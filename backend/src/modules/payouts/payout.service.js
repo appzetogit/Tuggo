@@ -11,12 +11,31 @@ export async function heldForDues(match = {}) {
   return new Set(held.map(String));
 }
 
+// Har owner ka hisaab database me hi jodte hain, saari entries memory me nahi aati
 export async function balances(ownerId, now = new Date()) {
-  const match = ownerId ? { ownerId } : {};
-  const [open, held, inPayout] = await Promise.all([
-    Earning.find({ ...match, payoutId: null }),
-    heldForDues(match),
-    Payout.find(match),
+  const match = ownerId ? { ownerId: new mongoose.Types.ObjectId(String(ownerId)) } : {};
+  const ready = { $and: [{ $lte: ['$availableAt', now] }, { $eq: [{ $size: '$heldBy' }, 0] }] };
+  const [open, inPayout] = await Promise.all([
+    Earning.aggregate([
+      { $match: { ...match, payoutId: null } },
+      {
+        $lookup: {
+          from: Booking.collection.name, localField: 'bookingId', foreignField: '_id', as: 'heldBy',
+          pipeline: [{ $match: { status: { $ne: 'cancelled' }, dues: { $elemMatch: { paidAt: null } } } }, { $project: { _id: 1 } }],
+        },
+      },
+      {
+        $group: {
+          _id: '$ownerId',
+          available: { $sum: { $cond: [ready, '$amount', 0] } },
+          onHold: { $sum: { $cond: [ready, 0, '$amount'] } },
+        },
+      },
+    ]),
+    Payout.aggregate([
+      { $match: { ...match, status: { $ne: 'cancelled' } } },
+      { $group: { _id: { ownerId: '$ownerId', status: '$status' }, amount: { $sum: '$amount' } } },
+    ]),
   ]);
   const owners = new Map();
   const of = (id) => {
@@ -24,12 +43,8 @@ export async function balances(ownerId, now = new Date()) {
     if (!owners.has(key)) owners.set(key, { ownerId: key, available: 0, onHold: 0, processing: 0, paid: 0 });
     return owners.get(key);
   };
-  for (const e of open) {
-    of(e.ownerId)[e.availableAt <= now && !held.has(String(e.bookingId)) ? 'available' : 'onHold'] += e.amount;
-  }
-  for (const p of inPayout) {
-    if (p.status !== 'cancelled') of(p.ownerId)[p.status === 'paid' ? 'paid' : 'processing'] += p.amount;
-  }
+  for (const row of open) Object.assign(of(row._id), { available: row.available, onHold: row.onHold });
+  for (const { _id, amount } of inPayout) of(_id.ownerId)[_id.status === 'paid' ? 'paid' : 'processing'] += amount;
   return [...owners.values()];
 }
 

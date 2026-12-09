@@ -53,7 +53,7 @@ export default function Reports() {
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>{[GROUPS[by], 'Entries', 'Gross', 'Commission', 'Owner'].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr>
+                <tr>{[GROUPS[by], 'Entries', 'Gross', 'Commission', 'Owner', 'Tax collected'].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {data.map((r) => (
@@ -63,6 +63,7 @@ export default function Reports() {
                     <td className="px-4">{rupees(r.gross)}</td>
                     <td className="px-4">{rupees(r.commission)}</td>
                     <td className="px-4">{rupees(r.owner)}</td>
+                    <td className="px-4">{rupees(r.tax)}</td>
                   </tr>
                 ))}
                 <tr className="font-semibold">
@@ -71,6 +72,7 @@ export default function Reports() {
                   <td className="px-4">{total('gross')}</td>
                   <td className="px-4">{total('commission')}</td>
                   <td className="px-4">{total('owner')}</td>
+                  <td className="px-4">{total('tax')}</td>
                 </tr>
               </tbody>
             </table>

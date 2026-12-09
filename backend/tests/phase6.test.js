@@ -9,6 +9,7 @@ import { issueTokens } from '../src/modules/auth/tokens.js';
 import { Booking } from '../src/modules/bookings/booking.model.js';
 import { cancel, complete, saveBooking } from '../src/modules/bookings/booking.service.js';
 import { Brand, CarModel } from '../src/modules/catalog/catalog.models.js';
+import { taxCharged } from '../src/modules/payouts/earnings.js';
 import { Earning, Payout } from '../src/modules/payouts/models.js';
 import { balances } from '../src/modules/payouts/payout.service.js';
 import { User } from '../src/modules/users/user.model.js';
@@ -68,10 +69,26 @@ describe('earnings and payouts', () => {
     await saveBooking(booking);
     await saveBooking(booking);
     const e = await Earning.findOne({ bookingId: booking._id });
-    expect([e.gross, e.commission, e.amount]).toEqual([1000000, 150000, 850000]);
+    expect([e.gross, e.commission, e.amount, e.tax]).toEqual([1000000, 150000, 850000, 180000]);
     // user ne diya - wapas mila = owner + admin + tax
     const wallet = await Wallet.findOne({ userId: booking.userId });
-    expect(1680000 - wallet.balance).toBe(e.amount + e.commission + 180000);
+    expect(1680000 - wallet.balance).toBe(e.amount + e.commission + e.tax);
+  });
+
+  it('records the tax actually charged on monthly installments', () => {
+    // 3 kist: 333333 + 333333 + 333334, har kist par 18% tax alag se round hota hai
+    const booking = new Booking({
+      price: {
+        rent: 1000000, tax: 180000, deposit: 0, payableNow: 333333 + 60000,
+        installments: [{ amount: 333333 }, { amount: 333333 }, { amount: 333334 }],
+      },
+      dues: [
+        { kind: 'installment', amount: 333333 + 60000 },
+        { kind: 'installment', amount: 333334 + 60000 },
+        { kind: 'balance', amount: 999 },
+      ],
+    });
+    expect(taxCharged(booking)).toBe(180000);
   });
 
   it('splits cancellation fee without tax', async () => {
@@ -79,7 +96,7 @@ describe('earnings and payouts', () => {
     cancel(booking, 'user', 'late', 50);
     await saveBooking(booking);
     const e = await Earning.findOne({ bookingId: booking._id });
-    expect([e.type, e.gross, e.amount, e.commission]).toEqual(['cancellation', 500000, 250000, 250000]);
+    expect([e.type, e.gross, e.amount, e.commission, e.tax]).toEqual(['cancellation', 500000, 250000, 250000, 90000]);
   });
 
   it('holds, pays once, and can release a cancelled payout', async () => {

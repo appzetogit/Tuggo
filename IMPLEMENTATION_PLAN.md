@@ -145,7 +145,7 @@ Admin Panel --/        |-- Razorpay (test)
 
 **Backend:** Express 5, Mongoose, Zod (validation), JWT access + refresh token, bcrypt, Multer (local; baad me S3/Cloudinary), node-cron, Helmet, CORS, rate limit, Pino logs, Swagger docs, Vitest + Supertest.
 
-**Admin:** React + Vite, Tailwind CSS (apne UI components), React Router, TanStack Query + Table, React Hook Form + Zod, Recharts, Leaflet + OpenStreetMap (free).
+**Admin:** React + Vite, Tailwind CSS (apne UI components), React Router, TanStack Query, Leaflet + OpenStreetMap (free). Tables, forms aur charts apne chhote components se bane (`components/ui.jsx`, `components/charts.jsx`); TanStack Table, React Hook Form aur Recharts ki zaroorat nahi padi.
 
 Language: JavaScript (aap chahein to TypeScript).
 

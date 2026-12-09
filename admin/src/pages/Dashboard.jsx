@@ -38,7 +38,7 @@ export default function Dashboard() {
         <>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Kpi label="Admin commission" value={rupees(data.commission)} hint="Total revenue to date" />
-            <Kpi label="Gross (GMV)" value={rupees(data.gross)} hint="Completed trips & cancellation fees" />
+            <Kpi label="Gross (GMV)" value={rupees(data.gross)} hint={`Trips & cancellation fees · tax collected ${rupees(data.tax)} (not included)`} />
             <Kpi label="Paid bookings" value={data.paidBookings} />
             <Kpi label="Live cars" value={data.activeCars} hint={`${data.owners} owners · ${data.users} users`} />
           </div>

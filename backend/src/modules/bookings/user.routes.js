@@ -13,12 +13,12 @@ import { payBookingFromWallet, settlePayment, startPayment } from '../payments/p
 import { balanceOf } from '../wallet/wallet.js';
 import { endOf, MAX_UNITS, quote } from '../pricing/pricing.js';
 import { distanceKm, getSettings, radiusFor } from '../settings/radius.js';
-import { visibleCarFilter } from '../search/visibility.js';
+import { findVisibleCar } from '../search/visibility.js';
 import { busyCarIds, withCarLock } from './availability.js';
 import { Booking } from './booking.model.js';
 import { createBookingReview } from '../reviews/review.routes.js';
 import { assertStatus, cancel, collectDues, complete, move, newOtp, overdueFilter, reportIssue, RETURN_OTP_MINUTES, saveBooking, userRefundPercent } from './booking.service.js';
-import { bookingView } from './booking.view.js';
+import { bookingView, bookingViews } from './booking.view.js';
 
 export const userBookingRouter = Router();
 userBookingRouter.use(requireRole('user'));
@@ -34,7 +34,7 @@ const send = async (res, booking, status = 200) =>
 
 userBookingRouter.get('/', async (req, res) => {
   const bookings = await Booking.find({ userId: req.user._id }).sort({ createdAt: -1 }).limit(100);
-  res.json({ success: true, data: await Promise.all(bookings.map((b) => bookingView(b, 'user'))) });
+  res.json({ success: true, data: await bookingViews(bookings, 'user') });
 });
 
 userBookingRouter.get('/:id', async (req, res) => send(res, await find(req)));
@@ -63,7 +63,7 @@ userBookingRouter.post('/', async (req, res) => {
     throw new ApiError(409, 'Pehle purana baaki paisa chukayein');
   }
 
-  const car = await Car.findOne({ ...(await visibleCarFilter(end)), _id: body.carId });
+  const car = await findVisibleCar(body.carId, end);
   if (!car) throw new ApiError(404, 'Car available nahi hai');
   if (car.ownerId.equals(req.user._id)) throw new ApiError(400, 'Apni khud ki car book nahi kar sakte');
 

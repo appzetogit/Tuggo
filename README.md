@@ -84,7 +84,7 @@ Admin (`/admin`): `/catalog`, `/catalog/brands`, `/catalog/models`, `/cars`, `/c
 | `GET /admin/bookings`, `/:id`, `POST /:id/cancel`, `/:id/resolve` | |
 | `GET, PUT /admin/rules` | Tax, hold, buffer, cancellation, late fee |
 
-Cron: har minute unpaid holds, bina jawab wali requests expire aur review window ke baad bookings complete hoti hain (`npm run dev` ke saath chalta hai).
+Cron: har minute unpaid holds, bina jawab wali requests expire aur review window ke baad bookings complete hoti hain (`npm run dev` ke saath chalta hai). Kai API servers chalein to bhi database lease (`jobleases` collection) ki wajah se ek time par ek hi server ye kaam karta hai.
 
 ## Phase 5: payments aur wallet
 
@@ -123,6 +123,22 @@ Earning tab available hoti hai jab hold din (`payoutHoldDays`, default 2) nikal 
 
 Report me tareekh us din ki hai jab earning bani (trip complete ya cancel). City wahi hai jo Radius page par bani ho, baaki "Other". Push/SMS notification abhi nahi hai.
 
+Har earning entry me `tax` bhi hai: user se us booking par sach me liya gaya tax (monthly kiston ka bhi; cancellation fee ka tax hissa bhi). Ye owner ya commission me nahi judta, platform ko sarkar ko dena hai. Report aur CSV me "Tax collected" column, dashboard par total. Is badlav se pehle bani entries me tax 0 dikhega.
+
+## Reviews aur feedback
+
+| Route | Kaam |
+|---|---|
+| `POST /user/bookings/:id/review`, `/owner/bookings/:id/review` `{rating, comment, tags}` | Sirf completed booking; har side ek baar |
+| `GET /user/cars/:id/reviews` | Car ke published reviews + average |
+| `GET /user/reviews` | User ke apne likhe reviews |
+| `GET /owner/reviews?carId`, `POST /owner/reviews/:id/reply` `{text}` | Owner ko mile reviews, jawab |
+| `GET, POST /user/feedback`, `/owner/feedback` `{category, rating, subject, message, bookingId}` | App feedback (bug, feature, service, other) |
+| `GET /admin/reviews`, `PATCH /admin/reviews/:id` `{status, moderationNote}` | Review hide/publish |
+| `GET /admin/feedback`, `PATCH /admin/feedback/:id` `{status, adminNote}` | Feedback new → reviewed → resolved |
+
+Tags: `clean, well_maintained, smooth_pickup, on_time, polite, value_for_money`. Hidden review average me nahi ginta.
+
 ## Admin access control
 
 Super admin panel me **Team & Access** page se admin banata hai aur har module par `No access`, `view` ya `manage` deta hai. Permission server par check hoti hai; badlav turant lagta hai.
@@ -147,7 +163,7 @@ Super admin sirf seed se banta hai aur Team page se badla nahi ja sakta. Passwor
 - [ ] Razorpay test mode me poora checkout + webhook, phir live keys
 - [ ] Card/bank me refund (abhi sirf wallet)
 - [ ] Uploads ko S3/Cloudinary jaisi storage aur database/file backup
-- [ ] MongoDB replica set with authentication; HTTPS; reverse proxy ho to Express `trust proxy` (warna rate limit sabka ek)
+- [ ] MongoDB replica set with authentication; HTTPS; reverse proxy ke peeche `.env` me `TRUST_PROXY=1` (warna rate limit sabka ek)
 - [ ] Admin 2FA
 - [ ] Aadhaar/bank jaise data ki encryption aur retention policy
 - [ ] Legal: self-drive permit, insurance, GST/TDS, wallet rules

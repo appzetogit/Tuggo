@@ -8,6 +8,8 @@ const schema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5174'),
   JWT_SECRET: z.string().min(32),
   UPLOAD_DIR: z.string().default('uploads'),
+  // Nginx/load balancer ke peeche: kitne proxy hops (0 = koi nahi). Isi se rate limit asli IP dekhta hai
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),

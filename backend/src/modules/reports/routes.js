@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { permit, requireAdmin } from '../../middlewares/auth.js';
-import { ApiError } from '../../utils/ApiError.js';
 import { can } from '../admins/permissions.js';
 import { Booking } from '../bookings/booking.model.js';
 import { overdueFilter } from '../bookings/booking.service.js';
@@ -66,7 +65,9 @@ statsRouter.get('/dashboard', permit('dashboard'), async (req, res) => {
   const today = istStart(istDay(new Date()));
   const from = new Date(today - 29 * DAY);
   const [totals, recentEarnings, recentBookings, activeCars, users, owners, pending, signups, bookingStatus, carStatus, models] = await Promise.all([
-    Earning.aggregate([{ $group: { _id: null, gross: { $sum: '$gross' }, commission: { $sum: '$commission' } } }]),
+    Earning.aggregate([
+      { $group: { _id: null, gross: { $sum: '$gross' }, commission: { $sum: '$commission' }, tax: { $sum: { $ifNull: ['$tax', 0] } } } },
+    ]),
     Earning.find({ createdAt: { $gte: from } }).select('gross commission createdAt'),
     Booking.find({ paidAt: { $gte: from } }).select('paidAt'),
     Car.countDocuments({ status: 'approved' }),
@@ -96,6 +97,7 @@ statsRouter.get('/dashboard', permit('dashboard'), async (req, res) => {
     data: {
       gross: totals[0]?.gross ?? 0,
       commission: totals[0]?.commission ?? 0,
+      tax: totals[0]?.tax ?? 0,
       paidBookings: await Booking.countDocuments({ paidAt: { $ne: null } }),
       activeCars,
       users,
@@ -111,52 +113,70 @@ statsRouter.get('/dashboard', permit('dashboard'), async (req, res) => {
 
 const date = z.iso.date();
 
+// Database me hi group hota hai (day, owner, model ya car); naam baad me sirf groups ke liye laate hain
+const GROUP_KEY = {
+  day: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: '+05:30' } },
+  owner: '$ownerId',
+  model: '$car.modelId',
+  city: '$car._id',
+};
+
 async function buildReport({ by, from, to }) {
-  const filter = { createdAt: { $gte: istStart(from), $lt: new Date(istStart(to).getTime() + DAY) } };
-  const earnings = await Earning.find(filter).limit(20_001);
-  if (earnings.length > 20_000) throw new ApiError(400, 'Date range chhota karein');
+  const match = { createdAt: { $gte: istStart(from), $lt: new Date(istStart(to).getTime() + DAY) } };
+  const withCar = [
+    { $lookup: { from: Booking.collection.name, localField: 'bookingId', foreignField: '_id', as: 'booking', pipeline: [{ $project: { carId: 1 } }] } },
+    { $lookup: { from: Car.collection.name, localField: 'booking.carId', foreignField: '_id', as: 'car', pipeline: [{ $project: { modelId: 1 } }] } },
+    { $set: { car: { $first: '$car' } } },
+  ];
+  const groups = await Earning.aggregate([
+    { $match: match },
+    ...(by === 'model' || by === 'city' ? withCar : []),
+    {
+      $group: {
+        _id: GROUP_KEY[by],
+        entries: { $sum: 1 },
+        gross: { $sum: '$gross' },
+        commission: { $sum: '$commission' },
+        owner: { $sum: '$amount' },
+        tax: { $sum: { $ifNull: ['$tax', 0] } },
+      },
+    },
+  ]);
 
-  const bookings = await Booking.find({ _id: { $in: earnings.map((e) => e.bookingId) } }).select('carId');
-  const cars = await Car.find({ _id: { $in: bookings.map((b) => b.carId) } }).select('modelId location');
+  const ids = groups.map((g) => g._id).filter(Boolean);
   const index = (list) => new Map(list.map((d) => [String(d._id), d]));
-  const bookingMap = index(bookings);
-  const carMap = index(cars);
-  const carOf = (e) => carMap.get(String(bookingMap.get(String(e.bookingId))?.carId));
-
-  let label;
-  if (by === 'day') label = (e) => istDay(e.createdAt);
+  let label = (key) => key;
   if (by === 'owner') {
-    const owners = index(await User.find({ _id: { $in: earnings.map((e) => e.ownerId) } }));
-    label = (e) => {
-      const o = owners.get(String(e.ownerId));
+    const owners = index(await User.find({ _id: { $in: ids } }).select('name phone'));
+    label = (key) => {
+      const o = owners.get(String(key));
       return o ? `${o.name || 'Owner'} (${o.phone})` : 'Unknown';
     };
   }
   if (by === 'model') {
-    const models = index(await CarModel.find().populate({ path: 'brandId', model: Brand }));
-    label = (e) => {
-      const m = models.get(String(carOf(e)?.modelId));
+    const models = index(await CarModel.find({ _id: { $in: ids } }).populate({ path: 'brandId', model: Brand }));
+    label = (key) => {
+      const m = models.get(String(key));
       return m ? `${m.brandId?.name} ${m.name}` : 'Unknown';
     };
   }
   if (by === 'city') {
     // City = Radius page par bani city jiski seema me car hai
-    const cities = await City.find();
-    label = (e) => {
-      const coords = carOf(e)?.location?.coordinates;
+    const [cities, cars] = await Promise.all([City.find(), Car.find({ _id: { $in: ids } }).select('location')]);
+    const carMap = index(cars);
+    label = (key) => {
+      const coords = carMap.get(String(key))?.location?.coordinates;
       const point = coords && { lat: coords[1], lng: coords[0] };
       return (point && cities.find((c) => distanceKm(point, c) <= c.coverKm)?.name) || 'Other';
     };
   }
 
+  // Ek naam ke kai groups (jaise ek city ki kai cars) ek row me
   const rows = new Map();
-  for (const e of earnings) {
-    const key = label(e);
-    const row = rows.get(key) ?? { label: key, entries: 0, gross: 0, commission: 0, owner: 0 };
-    row.entries += 1;
-    row.gross += e.gross;
-    row.commission += e.commission;
-    row.owner += e.amount;
+  for (const { _id, ...sums } of groups) {
+    const key = label(_id);
+    const row = rows.get(key) ?? { label: key, entries: 0, gross: 0, commission: 0, owner: 0, tax: 0 };
+    for (const field of ['entries', 'gross', 'commission', 'owner', 'tax']) row[field] += sums[field];
     rows.set(key, row);
   }
   return [...rows.values()].sort((a, b) => (by === 'day' ? a.label.localeCompare(b.label) : b.commission - a.commission));
@@ -176,8 +196,8 @@ statsRouter.get('/report', permit('reports'), async (req, res) => {
   const rows = await buildReport(query);
   if (query.format === 'json') return res.json({ success: true, data: rows });
   const lines = [
-    [query.by, 'entries', 'gross_inr', 'commission_inr', 'owner_inr'],
-    ...rows.map((r) => [r.label, r.entries, r.gross / 100, r.commission / 100, r.owner / 100]),
+    [query.by, 'entries', 'gross_inr', 'commission_inr', 'owner_inr', 'tax_inr'],
+    ...rows.map((r) => [r.label, r.entries, r.gross / 100, r.commission / 100, r.owner / 100, r.tax / 100]),
   ];
   res.attachment(`tuggo-${query.by}-${query.from}-${query.to}.csv`).type('text/csv');
   res.send(lines.map((l) => l.map(cell).join(',')).join('\r\n'));
