@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+
+:root {
+  --chart: #2a78d6;
+}
+
+/* Dark mode: Tailwind ke colour tokens hi badal dete hain, har page apne aap dark ho jata hai */
+:root.dark {
+  color-scheme: dark;
+  --chart: #3987e5;
+  --color-white: #0f172a;
+  --color-slate-50: #0b1120;
+  --color-slate-100: #1e293b;
+  --color-slate-200: #263449;
+  --color-slate-300: #334155;
+  --color-slate-400: #7c8ba1;
+  --color-slate-500: #94a3b8;
+  --color-slate-600: #b6c2d2;
+  --color-slate-700: #cbd5e1;
+  --color-slate-900: #f1f5f9;
+  --color-indigo-50: #1e1b4b;
+  --color-indigo-100: #312e81;
+  --color-indigo-200: #3730a3;
+  --color-indigo-700: #c7d2fe;
+  --color-emerald-50: #052e21;
+  --color-emerald-700: #6ee7b7;
+  --color-amber-50: #33210a;
+  --color-amber-200: #78500f;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-red-50: #3b1219;
+  --color-red-700: #fca5a5;
+  --color-sky-50: #082f49;
+  --color-sky-700: #7dd3fc;
+}
+:root.dark .text-white {
+  color: #fff;
+}
+:root.dark .bg-slate-900\/40 {
+  background-color: rgb(0 0 0 / 0.6);
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

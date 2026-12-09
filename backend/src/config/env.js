@@ -1,0 +1,25 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().default(5000),
+  MONGO_URI: z.string().min(1),
+  CORS_ORIGIN: z.string().default('http://localhost:5174'),
+  JWT_SECRET: z.string().min(32),
+  UPLOAD_DIR: z.string().default('uploads'),
+  RAZORPAY_KEY_ID: z.string().default(''),
+  RAZORPAY_KEY_SECRET: z.string().default(''),
+  RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
+});
+
+export const env = schema
+  .refine((e) => e.NODE_ENV === 'production' || !e.RAZORPAY_KEY_ID.startsWith('rzp_live_'), {
+    message: 'Development me live Razorpay key allowed nahi',
+    path: ['RAZORPAY_KEY_ID'],
+  })
+  .refine((e) => e.NODE_ENV !== 'production' || (!e.CORS_ORIGIN.includes('*') && !e.JWT_SECRET.startsWith('change-me')), {
+    message: 'Production me CORS_ORIGIN specific aur JWT_SECRET naya hona chahiye',
+    path: ['NODE_ENV'],
+  })
+  .parse(process.env);

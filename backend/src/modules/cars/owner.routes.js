@@ -1,0 +1,170 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireRole } from '../../middlewares/auth.js';
+import { ApiError } from '../../utils/ApiError.js';
+import { validateId } from '../../utils/validateId.js';
+import { CarModel } from '../catalog/catalog.models.js';
+import { removeFile, saveFile, uploadSingle } from '../kyc/storage.js';
+import { Car, DOC_TYPES, MAX_PHOTOS, PLAN_TYPES } from './car.model.js';
+import { markForReview, missingItems, publicCar } from './car.rules.js';
+
+const paise = z.number().int().min(0).max(1_000_000_000);
+const planSchema = z.object({
+  price: paise.min(100),
+  kmLimit: z.number().int().min(1),
+  minUnits: z.number().int().min(1).max(100).default(1),
+});
+
+// Reg. number aur model: badalne par re-approval
+const identity = z.object({
+  modelId: z.string().regex(/^[a-f\d]{24}$/i, 'Model chunein'),
+  regNo: z
+    .string()
+    .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9]{6,11}$/, 'Registration number galat hai')),
+  year: z.number().int().min(2005).max(new Date().getFullYear() + 1),
+});
+const details = z.object({
+  color: z.string().trim().max(30),
+  address: z.string().trim().max(200),
+  location: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+  plans: z.strictObject(Object.fromEntries(PLAN_TYPES.map((t) => [t, planSchema.nullable().optional()]))),
+  deposit: paise,
+  extraKmRate: paise,
+  instantBooking: z.boolean(),
+});
+
+async function checkModel(modelId) {
+  if (modelId && !(await CarModel.exists({ _id: modelId, isActive: true }))) {
+    throw new ApiError(400, 'Car model available nahi hai');
+  }
+}
+
+function applyChanges(car, { location, plans, ...rest }) {
+  car.set(rest);
+  if (location) car.location = { type: 'Point', coordinates: [location.lng, location.lat] };
+  // null bhejne se plan band ho jata hai
+  for (const [type, value] of Object.entries(plans ?? {})) car.set(`plans.${type}`, value ?? undefined);
+}
+
+const send = (res, car, status = 200) => res.status(status).json({ success: true, data: publicCar(car) });
+
+function assertEditable(car) {
+  if (car.status === 'suspended') throw new ApiError(409, 'Car suspended hai, support se baat karein');
+  if (car.status === 'pending_approval') throw new ApiError(409, 'Approval pending hai, abhi change nahi ho sakta');
+}
+
+export const ownerCarRouter = Router();
+ownerCarRouter.use(requireRole('owner'));
+ownerCarRouter.param('id', validateId);
+ownerCarRouter.param('fileId', validateId);
+
+const findOwn = async (req) => {
+  const car = await Car.findOne({ _id: req.params.id, ownerId: req.user._id });
+  if (!car) throw new ApiError(404, 'Car not found');
+  return car;
+};
+
+ownerCarRouter.get('/', async (req, res) => {
+  const cars = await Car.find({ ownerId: req.user._id }).sort({ createdAt: -1 });
+  res.json({ success: true, data: cars.map(publicCar) });
+});
+
+ownerCarRouter.get('/:id', async (req, res) => send(res, await findOwn(req)));
+
+ownerCarRouter.post('/', async (req, res) => {
+  const body = identity.extend(details.partial().shape).parse(req.body);
+  await checkModel(body.modelId);
+  const car = new Car({ ownerId: req.user._id });
+  applyChanges(car, body);
+  await car.save();
+  send(res, car, 201);
+});
+
+ownerCarRouter.patch('/:id', async (req, res) => {
+  const body = identity.partial().extend(details.partial().shape).parse(req.body);
+  const car = await findOwn(req);
+  if (car.status === 'suspended') assertEditable(car);
+  const identityChanged = Object.keys(identity.shape).some(
+    (key) => body[key] !== undefined && String(body[key]) !== String(car[key]),
+  );
+  // Price, location jaise changes pending ke alawa kabhi bhi ho sakte hain
+  if (car.status === 'pending_approval') assertEditable(car);
+  if (identityChanged) {
+    await checkModel(body.modelId);
+    markForReview(car);
+  }
+  applyChanges(car, body);
+  if (['approved', 'paused'].includes(car.status) && missingItems(car).includes('Kam se kam ek rent plan')) {
+    throw new ApiError(400, 'Live car par kam se kam ek plan zaroori hai');
+  }
+  await car.save();
+  send(res, car);
+});
+
+async function addFile(req, res, kind, extra = {}) {
+  const car = await findOwn(req);
+  assertEditable(car);
+  if (kind === 'photos' && car.photos.length >= MAX_PHOTOS) throw new ApiError(400, `Max ${MAX_PHOTOS} photos`);
+  if (kind === 'photos' && req.file?.buffer.subarray(0, 4).toString() === '%PDF') {
+    throw new ApiError(400, 'Photo JPG ya PNG honi chahiye');
+  }
+  const saved = await saveFile(req.file, 'cars');
+  const replaced = kind === 'documents' ? car.documents.filter((d) => d.type === extra.type) : [];
+  for (const doc of replaced) car.documents.pull(doc._id);
+  car[kind].push({ ...saved, ...extra });
+  markForReview(car);
+  try {
+    await car.save();
+  } catch (err) {
+    await removeFile(saved.fileName, 'cars');
+    throw err;
+  }
+  for (const doc of replaced) await removeFile(doc.fileName, 'cars');
+  send(res, car, 201);
+}
+
+ownerCarRouter.post('/:id/photos', uploadSingle, (req, res) => addFile(req, res, 'photos'));
+
+ownerCarRouter.post('/:id/documents', uploadSingle, (req, res) => {
+  const body = z
+    .object({ type: z.enum(DOC_TYPES), expiry: z.coerce.date().min(new Date(), 'Document expired hai').optional() })
+    .refine((b) => b.type === 'rc' || b.expiry, { path: ['expiry'], message: 'Expiry date required' })
+    .parse(req.body ?? {});
+  return addFile(req, res, 'documents', body);
+});
+
+ownerCarRouter.delete('/:id/photos/:fileId', async (req, res) => {
+  const car = await findOwn(req);
+  assertEditable(car);
+  const photo = car.photos.id(req.params.fileId);
+  if (!photo) throw new ApiError(404, 'Photo not found');
+  car.photos.pull(photo._id);
+  markForReview(car);
+  await car.save();
+  await removeFile(photo.fileName, 'cars');
+  send(res, car);
+});
+
+ownerCarRouter.post('/:id/submit', async (req, res) => {
+  const car = await findOwn(req);
+  if (!['draft', 'rejected'].includes(car.status)) throw new ApiError(409, 'Ye car submit nahi ho sakti');
+  const missing = missingItems(car);
+  if (missing.length) throw new ApiError(400, 'Car details adhoori hain', missing);
+  car.set({ status: 'pending_approval', reason: undefined, revision: car.revision + 1, submittedAt: new Date() });
+  await car.save();
+  send(res, car);
+});
+
+for (const [action, from, to] of [
+  ['pause', 'approved', 'paused'],
+  ['resume', 'paused', 'approved'],
+]) {
+  ownerCarRouter.post(`/:id/${action}`, async (req, res) => {
+    const car = await findOwn(req);
+    if (car.status !== from) throw new ApiError(409, `Car ${from} state me nahi hai`);
+    car.status = to;
+    await car.save();
+    send(res, car);
+  });
+}
