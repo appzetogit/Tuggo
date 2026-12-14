@@ -50,8 +50,8 @@ export async function balances(ownerId, now = new Date()) {
 
 export async function createPayout(ownerId) {
   const owner = await User.findById(ownerId);
-  if (!owner || owner.status !== 'active') throw new ApiError(400, 'Owner account active nahi hai');
-  if (!owner.bank?.accountNumber) throw new ApiError(400, 'Owner ne bank details nahi di hain');
+  if (!owner || owner.status !== 'active') throw new ApiError(400, 'Owner account is not active');
+  if (!owner.bank?.accountNumber) throw new ApiError(400, 'The owner has not added bank details');
   const held = [...(await heldForDues({ ownerId: owner._id }))];
 
   return mongoose.connection.transaction(async (session) => {
@@ -64,7 +64,7 @@ export async function createPayout(ownerId) {
     );
     const claimed = await Earning.find({ payoutId }).session(session);
     const amount = claimed.reduce((sum, e) => sum + e.amount, 0);
-    if (amount <= 0) throw new ApiError(409, 'Payout ke liye koi amount available nahi');
+    if (amount <= 0) throw new ApiError(409, 'No amount is available for payout');
     const { accountName, accountNumber, ifsc } = owner.bank;
     await Payout.create(
       [{ _id: payoutId, ownerId: owner._id, amount, count: claimed.length, bank: { accountName, accountNumber, ifsc } }],

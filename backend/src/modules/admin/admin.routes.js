@@ -98,13 +98,13 @@ adminRouter.patch('/kyc/:id', async (req, res) => {
     },
     { returnDocument: 'after' },
   );
-  if (!doc) throw new ApiError(409, 'Document pehle hi review ho chuka ya replace ho gaya');
+  if (!doc) throw new ApiError(409, 'This document was already reviewed or replaced');
   const owner = await User.findById(doc.userId);
   await notify(
     (owner?.roles ?? []).map((audience) => ({
       userId: doc.userId,
       audience,
-      title: `KYC document ${body.status === 'approved' ? 'approve' : 'reject'} hua`,
+      title: `KYC document ${body.status === 'approved' ? 'approved' : 'rejected'}`,
       body: doc.reason,
     })),
   );

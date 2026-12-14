@@ -21,7 +21,7 @@ const identity = z.object({
   regNo: z
     .string()
     .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())
-    .pipe(z.string().regex(/^[A-Z0-9]{6,11}$/, 'Registration number galat hai')),
+    .pipe(z.string().regex(/^[A-Z0-9]{6,11}$/, 'Invalid registration number')),
   year: z.number().int().min(2005).max(new Date().getFullYear() + 1),
 });
 const details = z.object({
@@ -36,7 +36,7 @@ const details = z.object({
 
 async function checkModel(modelId) {
   if (modelId && !(await CarModel.exists({ _id: modelId, isActive: true }))) {
-    throw new ApiError(400, 'Car model available nahi hai');
+    throw new ApiError(400, 'Car model is not available');
   }
 }
 
@@ -50,8 +50,8 @@ function applyChanges(car, { location, plans, ...rest }) {
 const send = (res, car, status = 200) => res.status(status).json({ success: true, data: publicCar(car) });
 
 function assertEditable(car) {
-  if (car.status === 'suspended') throw new ApiError(409, 'Car suspended hai, support se baat karein');
-  if (car.status === 'pending_approval') throw new ApiError(409, 'Approval pending hai, abhi change nahi ho sakta');
+  if (car.status === 'suspended') throw new ApiError(409, 'Car is suspended. Please contact support.');
+  if (car.status === 'pending_approval') throw new ApiError(409, 'Approval is pending, so changes are not allowed now');
 }
 
 export const ownerCarRouter = Router();
@@ -95,8 +95,8 @@ ownerCarRouter.patch('/:id', async (req, res) => {
     markForReview(car);
   }
   applyChanges(car, body);
-  if (['approved', 'paused'].includes(car.status) && missingItems(car).includes('Kam se kam ek rent plan')) {
-    throw new ApiError(400, 'Live car par kam se kam ek plan zaroori hai');
+  if (['approved', 'paused'].includes(car.status) && missingItems(car).includes('At least one rent plan')) {
+    throw new ApiError(400, 'A live car needs at least one plan');
   }
   await car.save();
   send(res, car);
@@ -107,7 +107,7 @@ async function addFile(req, res, kind, extra = {}) {
   assertEditable(car);
   if (kind === 'photos' && car.photos.length >= MAX_PHOTOS) throw new ApiError(400, `Max ${MAX_PHOTOS} photos`);
   if (kind === 'photos' && req.file?.buffer.subarray(0, 4).toString() === '%PDF') {
-    throw new ApiError(400, 'Photo JPG ya PNG honi chahiye');
+    throw new ApiError(400, 'Photo must be JPG or PNG');
   }
   const saved = await saveFile(req.file, 'cars');
   const replaced = kind === 'documents' ? car.documents.filter((d) => d.type === extra.type) : [];
@@ -128,7 +128,7 @@ ownerCarRouter.post('/:id/photos', uploadSingle, (req, res) => addFile(req, res,
 
 ownerCarRouter.post('/:id/documents', uploadSingle, (req, res) => {
   const body = z
-    .object({ type: z.enum(DOC_TYPES), expiry: z.coerce.date().min(new Date(), 'Document expired hai').optional() })
+    .object({ type: z.enum(DOC_TYPES), expiry: z.coerce.date().min(new Date(), 'Document has expired').optional() })
     .refine((b) => b.type === 'rc' || b.expiry, { path: ['expiry'], message: 'Expiry date required' })
     .parse(req.body ?? {});
   return addFile(req, res, 'documents', body);
@@ -148,9 +148,9 @@ ownerCarRouter.delete('/:id/photos/:fileId', async (req, res) => {
 
 ownerCarRouter.post('/:id/submit', async (req, res) => {
   const car = await findOwn(req);
-  if (!['draft', 'rejected'].includes(car.status)) throw new ApiError(409, 'Ye car submit nahi ho sakti');
+  if (!['draft', 'rejected'].includes(car.status)) throw new ApiError(409, 'This car cannot be submitted');
   const missing = missingItems(car);
-  if (missing.length) throw new ApiError(400, 'Car details adhoori hain', missing);
+  if (missing.length) throw new ApiError(400, 'Car details are incomplete', missing);
   car.set({ status: 'pending_approval', reason: undefined, revision: car.revision + 1, submittedAt: new Date() });
   await car.save();
   send(res, car);
@@ -162,7 +162,7 @@ for (const [action, from, to] of [
 ]) {
   ownerCarRouter.post(`/:id/${action}`, async (req, res) => {
     const car = await findOwn(req);
-    if (car.status !== from) throw new ApiError(409, `Car ${from} state me nahi hai`);
+    if (car.status !== from) throw new ApiError(409, `Car is not in ${from} state`);
     car.status = to;
     await car.save();
     send(res, car);

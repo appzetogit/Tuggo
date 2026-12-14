@@ -36,7 +36,7 @@ export async function applyTxn({ userId, amount, kind, key, bookingId, note }, s
     { $inc: { balance: amount } },
     { upsert: amount > 0, returnDocument: 'after', session },
   );
-  if (!wallet) throw new ApiError(409, 'Wallet me balance kam hai');
+  if (!wallet) throw new ApiError(409, 'Insufficient wallet balance');
   const [txn] = await WalletTxn.create([{ userId, amount, kind, key, bookingId, note, balanceAfter: wallet.balance }], { session });
   return txn;
 }

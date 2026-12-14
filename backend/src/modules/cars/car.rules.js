@@ -3,14 +3,14 @@ import { DOC_TYPES, MIN_PHOTOS, PLAN_TYPES } from './car.model.js';
 // Submit aur approve dono isi list ko check karte hain
 export function missingItems(car) {
   const missing = [];
-  if (car.photos.length < MIN_PHOTOS) missing.push(`Kam se kam ${MIN_PHOTOS} photos`);
+  if (car.photos.length < MIN_PHOTOS) missing.push(`At least ${MIN_PHOTOS} photos`);
   for (const type of DOC_TYPES) {
     const doc = car.documents.find((d) => d.type === type);
     if (!doc) missing.push(`${type.toUpperCase()} document`);
-    else if (doc.expiry && doc.expiry < new Date()) missing.push(`${type.toUpperCase()} expired hai`);
+    else if (doc.expiry && doc.expiry < new Date()) missing.push(`${type.toUpperCase()} has expired`);
   }
   if (!car.location?.coordinates?.length) missing.push('Car location');
-  if (!PLAN_TYPES.some((type) => car.plans?.[type]?.price > 0)) missing.push('Kam se kam ek rent plan');
+  if (!PLAN_TYPES.some((type) => car.plans?.[type]?.price > 0)) missing.push('At least one rent plan');
   return missing;
 }
 

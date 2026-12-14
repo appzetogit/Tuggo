@@ -67,7 +67,7 @@ payoutRouter.post('/:id/paid', async (req, res) => {
     { status: 'paid', utr, paidAt: new Date() },
     { returnDocument: 'after' },
   );
-  if (!payout) throw new ApiError(409, 'Payout pending nahi hai');
+  if (!payout) throw new ApiError(409, 'Payout is not pending');
   await audit(req, 'payout.paid', 'Payout', payout._id, { utr, amount: payout.amount });
   res.json({ success: true });
 });
@@ -75,7 +75,7 @@ payoutRouter.post('/:id/paid', async (req, res) => {
 payoutRouter.post('/:id/cancel', async (req, res) => {
   await mongoose.connection.transaction(async (session) => {
     const payout = await Payout.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { status: 'cancelled' }, { session });
-    if (!payout) throw new ApiError(409, 'Payout pending nahi hai');
+    if (!payout) throw new ApiError(409, 'Payout is not pending');
     await Earning.updateMany({ payoutId: payout._id }, { payoutId: null }, { session });
   });
   await audit(req, 'payout.cancel', 'Payout', req.params.id);

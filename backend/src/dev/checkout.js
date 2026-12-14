@@ -61,13 +61,13 @@ onSubmit('phone', async (value) => {
 onSubmit('otp', async (otp) => {
   token = (await api('/auth/otp/verify', { phone, otp, role: 'user' })).accessToken;
   $('pay').hidden = false;
-  log('Login ho gaya.');
+  log('Logged in.');
   await balance();
 });
 
 onSubmit('pay', async (rupees) => {
   const order = await api('/user/wallet/topup', { amount: Math.round(Number(rupees) * 100) });
-  if (order.gateway !== 'razorpay') throw new Error('Razorpay keys set nahi hain');
+  if (order.gateway !== 'razorpay') throw new Error('Razorpay keys are not set');
   log('Order: ' + order.orderId);
   const checkout = new Razorpay({
     key: order.keyId,
@@ -81,7 +81,7 @@ onSubmit('pay', async (rupees) => {
           razorpayPaymentId: r.razorpay_payment_id,
           signature: r.razorpay_signature,
         });
-        log('Verify ho gaya, payment ' + result.status);
+        log('Verified, payment ' + result.status);
         await balance();
       } catch (err) { log('Verify fail: ' + err.message); }
     },

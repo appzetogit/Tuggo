@@ -36,8 +36,8 @@ function installments(plan, qty, start, rent) {
 // Saari amounts paise me. Price hamesha yahin se, app se kabhi nahi.
 export function quote(car, { plan, qty, start }) {
   const rate = car.plans?.[plan];
-  if (!rate?.price) throw new ApiError(400, 'Is car par ye plan available nahi hai');
-  if (qty < rate.minUnits) throw new ApiError(400, `Kam se kam ${rate.minUnits} unit book karni hogi`);
+  if (!rate?.price) throw new ApiError(400, 'This plan is not available for this car');
+  if (qty < rate.minUnits) throw new ApiError(400, `You must book at least ${rate.minUnits} units`);
   if (qty > MAX_UNITS[plan]) throw new ApiError(400, `Maximum ${MAX_UNITS[plan]} unit`);
   const rent = rate.price * qty;
   const schedule = installments(plan, qty, start, rent);

@@ -35,7 +35,7 @@ export async function settlePayment(id, paymentId) {
       (await balanceOf(userId, session)) >= walletAmount;
     // Der se aaya ya double payment: paisa wallet me, booking nahi badalti
     if (!payable) {
-      await toWallet('refund', 'Booking pay nahi ho payi, amount wallet me');
+      await toWallet('refund', 'Booking could not be paid. Amount added to your wallet.');
       return Payment.updateOne({ _id: id }, { note: 'Wallet me wapas' }, { session });
     }
     await applyTxn({ userId, amount: -walletAmount, kind: 'booking', bookingId, key: `booking:${bookingId}` }, session);
@@ -51,7 +51,7 @@ export async function payBookingFromWallet(bookingId) {
   await mongoose.connection.transaction(async (session) => {
     const booking = await Booking.findById(bookingId).session(session);
     if (booking.status !== 'payment_pending' || booking.holdExpiresAt < new Date()) {
-      throw new ApiError(409, 'Booking ab payment ke liye available nahi');
+      throw new ApiError(409, 'This booking is no longer available for payment');
     }
     await applyTxn(
       { userId: booking.userId, amount: -booking.price.payableNow, kind: 'booking', bookingId, key: `booking:${bookingId}` },

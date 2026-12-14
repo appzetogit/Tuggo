@@ -191,7 +191,7 @@ const cell = (value) => {
 statsRouter.get('/report', permit('reports'), async (req, res) => {
   const query = z
     .object({ by: z.enum(['day', 'model', 'city', 'owner']), from: date, to: date, format: z.enum(['json', 'csv']).default('json') })
-    .refine((q) => q.from <= q.to, { path: ['to'], message: 'Date range galat hai' })
+    .refine((q) => q.from <= q.to, { path: ['to'], message: 'Invalid date range' })
     .parse(req.query);
   const rows = await buildReport(query);
   if (query.format === 'json') return res.json({ success: true, data: rows });

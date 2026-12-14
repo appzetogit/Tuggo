@@ -115,16 +115,16 @@ adminCarRouter.post('/:id/review', async (req, res) => {
     .parse(req.body);
   const car = await find(req.params.id);
   if (car.status !== 'pending_approval' || car.revision !== body.revision) {
-    throw new ApiError(409, 'Car badal chuki ya review ho chuka, dobara load karein');
+    throw new ApiError(409, 'The car changed or was already reviewed. Please reload.');
   }
 
   if (body.decision === 'approve') {
     const owner = await User.findById(car.ownerId);
     const docs = await KycDocument.find({ userId: car.ownerId });
-    if (owner?.status !== 'active') throw new ApiError(400, 'Owner account active nahi hai');
-    if (kycStatus('owner', docs) !== 'approved') throw new ApiError(400, 'Pehle owner ka KYC approve karein');
+    if (owner?.status !== 'active') throw new ApiError(400, 'Owner account is not active');
+    if (kycStatus('owner', docs) !== 'approved') throw new ApiError(400, 'Approve the owner\'s KYC first');
     const missing = missingItems(car);
-    if (missing.length) throw new ApiError(400, `Approve nahi ho sakti: ${missing.join(', ')}`);
+    if (missing.length) throw new ApiError(400, `Cannot approve: ${missing.join(', ')}`);
     car.set({ status: car.resumePaused ? 'paused' : 'approved', reason: undefined, resumePaused: false });
   } else {
     car.set({ status: 'rejected', reason: body.reason });
@@ -134,7 +134,7 @@ adminCarRouter.post('/:id/review', async (req, res) => {
     userId: car.ownerId,
     audience: 'owner',
     carId: car._id,
-    title: `Car ${car.regNo} ${body.decision === 'approve' ? 'approve' : 'reject'} ho gayi`,
+    title: `Car ${car.regNo} ${body.decision === 'approve' ? 'approved' : 'rejected'}`,
     body: car.reason,
   }]);
   await audit(req, `car.${body.decision}`, 'Car', car._id, { reason: body.reason, revision: body.revision });
@@ -145,18 +145,18 @@ adminCarRouter.post('/:id/suspend', async (req, res) => {
   const { reason } = z.object({ reason: z.string().trim().min(1, 'Reason required').max(300) }).parse(req.body);
   const car = await find(req.params.id);
   if (!['approved', 'paused', 'pending_approval'].includes(car.status)) {
-    throw new ApiError(409, 'Ye car suspend nahi ho sakti');
+    throw new ApiError(409, 'This car cannot be suspended');
   }
   car.set({ suspendedFrom: car.status, status: 'suspended', reason });
   await car.save();
-  await notify([{ userId: car.ownerId, audience: 'owner', carId: car._id, title: `Car ${car.regNo} suspend hui`, body: reason }]);
+  await notify([{ userId: car.ownerId, audience: 'owner', carId: car._id, title: `Car ${car.regNo} suspended`, body: reason }]);
   await audit(req, 'car.suspend', 'Car', car._id, { reason });
   res.json({ success: true, data: publicCar(car) });
 });
 
 adminCarRouter.post('/:id/activate', async (req, res) => {
   const car = await find(req.params.id);
-  if (car.status !== 'suspended') throw new ApiError(409, 'Car suspended nahi hai');
+  if (car.status !== 'suspended') throw new ApiError(409, 'Car is not suspended');
   car.set({ status: car.suspendedFrom, suspendedFrom: undefined, reason: undefined });
   await car.save();
   await audit(req, 'car.activate', 'Car', car._id);

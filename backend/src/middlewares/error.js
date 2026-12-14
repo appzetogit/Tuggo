@@ -13,11 +13,11 @@ export const errorHandler = (err, _req, res, _next) => {
   if (err.name === 'MulterError') status = 400;
   if (err.name === 'VersionError') {
     status = 409;
-    message = 'Record is beech badal gaya, dobara load karein';
+    message = 'This record changed in the meantime. Please reload.';
   }
   if (err.code === 11000) {
     status = 409;
-    message = 'Ye record pehle se maujood hai';
+    message = 'This record already exists';
   }
   if (err instanceof ZodError) {
     status = 400;

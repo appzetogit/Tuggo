@@ -8,10 +8,10 @@ import { logger } from './utils/logger.js';
 try {
   await connectDb();
 } catch (err) {
-  logger.error(`Database connect nahi hua (pehle "npm run db" chalayein): ${err.message}`);
+  logger.error(`Database connection failed (run "npm run db" first): ${err.message}`);
   process.exit(1);
 }
-if (env.OTP_FIXED_CODE) logger.warn('OTP_FIXED_CODE set hai: har account ka OTP fixed hai. Sirf testing ke liye, launch se pehle hatayein');
+if (env.OTP_FIXED_CODE) logger.warn('OTP_FIXED_CODE is set: every account uses the same OTP. Testing only; remove before launch');
 const server = app.listen(env.PORT, () => logger.info(`API running on http://localhost:${env.PORT}/api/v1`));
 const jobs = startJobs();
 

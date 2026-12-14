@@ -51,7 +51,7 @@ userPaymentRouter.post('/:id/verify', async (req, res) => {
   const ok =
     payment.gateway === 'razorpay' &&
     validSignature(`${payment.orderId}|${body.razorpayPaymentId}`, body.signature, env.RAZORPAY_KEY_SECRET);
-  if (!ok) throw new ApiError(400, 'Payment verify nahi hua');
+  if (!ok) throw new ApiError(400, 'Payment verification failed');
   if (payment.status === 'created') await assertCaptured(body.razorpayPaymentId, payment);
   res.json({ success: true, data: checkout(await settlePayment(payment._id, body.razorpayPaymentId)) });
 });

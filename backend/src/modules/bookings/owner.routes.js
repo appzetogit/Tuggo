@@ -36,8 +36,8 @@ const inspectionBody = z.object({
 // Attempt pehle atomically gina jata hai, taaki parallel guesses limit na tod sakein
 async function checkOtp(booking, given, expected) {
   const counted = await Booking.updateOne({ _id: booking._id, otpAttempts: { $lt: 5 } }, { $inc: { otpAttempts: 1 } });
-  if (!counted.modifiedCount) throw new ApiError(429, 'Bahut galat OTP. Support se baat karein');
-  if (given !== expected) throw new ApiError(400, 'OTP galat hai');
+  if (!counted.modifiedCount) throw new ApiError(429, 'Too many wrong OTPs. Please contact support.');
+  if (given !== expected) throw new ApiError(400, 'Incorrect OTP');
   booking.otpAttempts = 0;
   booking.markModified('otpAttempts');
 }
@@ -54,7 +54,7 @@ ownerBookingRouter.get('/:id', async (req, res) => {
 ownerBookingRouter.post('/:id/accept', async (req, res) => {
   const booking = await find(req);
   assertStatus(booking, 'requested');
-  if (booking.respondBy < new Date()) throw new ApiError(409, 'Jawab dene ka time nikal gaya');
+  if (booking.respondBy < new Date()) throw new ApiError(409, 'The time to respond has passed');
   booking.startOtp = newOtp();
   move(booking, 'confirmed', 'owner');
   await save(res, booking);
@@ -90,8 +90,8 @@ ownerBookingRouter.post('/:id/handover', async (req, res) => {
   const booking = await find(req);
   assertStatus(booking, 'confirmed');
   const now = new Date();
-  if (now < booking.start - 3_600_000) throw new ApiError(409, 'Handover start time se 1 ghanta pehle se hi ho sakta hai');
-  if (now > booking.end) throw new ApiError(409, 'Booking ka time khatam ho gaya, handover nahi ho sakta');
+  if (now < booking.start - 3_600_000) throw new ApiError(409, 'Handover is possible only from 1 hour before the start time');
+  if (now > booking.end) throw new ApiError(409, 'The booking has ended, so handover is not possible');
   await checkOtp(booking, body.otp, booking.startOtp);
   booking.pickup = { at: now, odometer: body.odometer, fuelPercent: body.fuelPercent };
   booking.issue = undefined;
@@ -103,8 +103,8 @@ ownerBookingRouter.post('/:id/return', async (req, res) => {
   const body = inspectionBody.parse(req.body);
   const booking = await find(req);
   assertStatus(booking, 'ongoing');
-  if (body.odometer < booking.pickup.odometer) throw new ApiError(400, 'Odometer pickup se kam nahi ho sakta');
-  if (!returnOtpValid(booking)) throw new ApiError(409, 'User se naya return OTP mangein');
+  if (body.odometer < booking.pickup.odometer) throw new ApiError(400, 'Odometer cannot be lower than at pickup');
+  if (!returnOtpValid(booking)) throw new ApiError(409, 'Ask the user for a new return OTP');
   await checkOtp(booking, body.otp, booking.endOtp);
   const at = booking.endOtpAt;
   booking.dropoff = { at, odometer: body.odometer, fuelPercent: body.fuelPercent };
@@ -124,15 +124,15 @@ ownerBookingRouter.post('/:id/charges', async (req, res) => {
   const booking = await find(req);
   assertStatus(booking, 'returned');
   if (Date.now() - booking.dropoff.at >= booking.policy.returnReviewHours * 3_600_000) {
-    throw new ApiError(409, 'Charge jodne ka time khatam ho gaya');
+    throw new ApiError(409, 'The time to add charges has passed');
   }
   if (!booking.photos.some((p) => p.stage === 'return')) {
-    throw new ApiError(400, 'Charge se pehle return ki photo upload karein');
+    throw new ApiError(400, 'Upload a return photo before adding a charge');
   }
   booking.charges.push(body);
   booking.reviewFrom = new Date(); // user ko har naye charge par poori window
   await save(res, booking);
-  await notify([{ userId: booking.userId, audience: 'user', title: 'Owner ne extra charge joda, dekh kar confirm ya dispute karein', body: body.note, bookingId: booking._id }]);
+  await notify([{ userId: booking.userId, audience: 'user', title: 'The owner added an extra charge. Review it, then confirm or dispute.', body: body.note, bookingId: booking._id }]);
 });
 
 ownerBookingRouter.post('/:id/photos', uploadSingle, async (req, res) => {

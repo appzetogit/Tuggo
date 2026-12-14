@@ -106,14 +106,14 @@ adminBookingRouter.post('/:id/force-return', async (req, res) => {
     .object({
       odometer: z.number().int().min(0),
       fuelPercent: z.number().min(0).max(100),
-      returnedAt: z.coerce.date().refine((d) => d <= new Date(), 'Return time future me nahi ho sakta'),
+      returnedAt: z.coerce.date().refine((d) => d <= new Date(), 'Return time cannot be in the future'),
       note: z.string().trim().min(3, 'Note required').max(500),
     })
     .parse(req.body);
   const booking = await find(req.params.id);
   assertStatus(booking, 'ongoing');
-  if (body.odometer < booking.pickup.odometer) throw new ApiError(400, 'Odometer pickup se kam nahi ho sakta');
-  if (body.returnedAt < booking.pickup.at) throw new ApiError(400, 'Return time pickup se pehle nahi ho sakta');
+  if (body.odometer < booking.pickup.odometer) throw new ApiError(400, 'Odometer cannot be lower than at pickup');
+  if (body.returnedAt < booking.pickup.at) throw new ApiError(400, 'Return time cannot be before pickup');
   booking.dropoff = { at: body.returnedAt, odometer: body.odometer, fuelPercent: body.fuelPercent };
   booking.charges.push(...returnCharges(booking, body.odometer, body.returnedAt));
   move(booking, 'returned', 'admin', body.note);

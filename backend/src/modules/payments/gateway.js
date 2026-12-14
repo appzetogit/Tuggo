@@ -8,7 +8,7 @@ export const isMock = () => gatewayName === 'mock' && env.NODE_ENV !== 'producti
 
 export async function createOrder(amount, receipt) {
   if (gatewayName === 'mock') {
-    if (!isMock()) throw new ApiError(501, 'Payment gateway configure nahi hai');
+    if (!isMock()) throw new ApiError(501, 'Payment gateway is not configured');
     return `order_mock_${randomBytes(9).toString('hex')}`;
   }
   const res = await fetch('https://api.razorpay.com/v1/orders', {
@@ -20,7 +20,7 @@ export async function createOrder(amount, receipt) {
     body: JSON.stringify({ amount, currency: 'INR', receipt }),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new ApiError(502, 'Payment gateway ne order nahi banaya');
+  if (!res.ok) throw new ApiError(502, 'The payment gateway could not create the order');
   return (await res.json()).id;
 }
 
@@ -32,12 +32,12 @@ export async function assertCaptured(paymentId, { orderId, amount }) {
     headers: { Authorization: authHeader() },
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
-  if (!res?.ok) throw new ApiError(502, 'Payment status check nahi ho paya, thodi der me dobara try karein');
+  if (!res?.ok) throw new ApiError(502, 'Could not check the payment status. Please try again shortly.');
   const payment = await res.json();
   if (payment.order_id !== orderId || payment.amount !== amount || payment.currency !== 'INR') {
-    throw new ApiError(400, 'Payment verify nahi hua');
+    throw new ApiError(400, 'Payment verification failed');
   }
-  if (payment.status !== 'captured') throw new ApiError(409, 'Payment abhi capture nahi hua, thodi der me dobara check karein');
+  if (payment.status !== 'captured') throw new ApiError(409, 'Payment is not captured yet. Please check again shortly.');
 }
 
 export function validSignature(payload, signature, secret) {

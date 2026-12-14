@@ -37,13 +37,13 @@ financeRouter.post('/adjust', async (req, res) => {
   const body = z
     .object({
       phone: z.string().regex(/^\d{10}$/),
-      amount: z.number().int().min(-10_000_000).max(10_000_000).refine((n) => n !== 0, 'Amount 0 nahi ho sakta'),
+      amount: z.number().int().min(-10_000_000).max(10_000_000).refine((n) => n !== 0, 'Amount cannot be 0'),
       reason: z.string().trim().min(3, 'Reason required').max(300),
       requestId: z.uuid(), // double click se do baar paisa na jaye
     })
     .parse(req.body);
   const user = await User.findOne({ phone: body.phone, roles: 'user' });
-  if (!user) throw new ApiError(404, 'Is number ka user nahi mila');
+  if (!user) throw new ApiError(404, 'No user found with this number');
   await mongoose.connection.transaction(async (session) => {
     await applyTxn(
       { userId: user._id, amount: body.amount, kind: 'adjustment', note: body.reason, key: `adjust:${body.requestId}` },

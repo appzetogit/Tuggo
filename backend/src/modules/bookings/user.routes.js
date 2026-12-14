@@ -45,18 +45,18 @@ userBookingRouter.post('/', async (req, res) => {
       carId: z.string().regex(/^[a-f\d]{24}$/i),
       plan: z.enum(PLAN_TYPES),
       qty: z.number().int().min(1),
-      start: z.coerce.date().refine((d) => d > new Date(), 'Start time future me hona chahiye'),
+      start: z.coerce.date().refine((d) => d > new Date(), 'Start time must be in the future'),
       lat: z.number().min(-90).max(90),
       lng: z.number().min(-180).max(180),
     })
-    .refine((b) => b.qty <= MAX_UNITS[b.plan], { path: ['qty'], message: 'Qty bahut zyada hai' })
+    .refine((b) => b.qty <= MAX_UNITS[b.plan], { path: ['qty'], message: 'Quantity is too high' })
     .parse(req.body);
   const end = endOf(body.plan, body.qty, body.start);
 
   const docs = await KycDocument.find({ userId: req.user._id });
-  if (kycStatus('user', docs) !== 'approved') throw new ApiError(403, 'Booking se pehle KYC approve hona chahiye');
+  if (kycStatus('user', docs) !== 'approved') throw new ApiError(403, 'Your KYC must be approved before booking');
   if (docs.find((d) => d.type === 'driving_licence').expiry < end) {
-    throw new ApiError(400, 'Driving licence booking khatam hone se pehle expire ho raha hai');
+    throw new ApiError(400, 'Your driving licence expires before the booking ends');
   }
 
   if (await Booking.exists({ userId: req.user._id, ...overdueFilter() })) {
@@ -64,12 +64,12 @@ userBookingRouter.post('/', async (req, res) => {
   }
 
   const car = await findVisibleCar(body.carId, end);
-  if (!car) throw new ApiError(404, 'Car available nahi hai');
-  if (car.ownerId.equals(req.user._id)) throw new ApiError(400, 'Apni khud ki car book nahi kar sakte');
+  if (!car) throw new ApiError(404, 'Car is not available');
+  if (car.ownerId.equals(req.user._id)) throw new ApiError(400, 'You cannot book your own car');
 
   const [lng, lat] = car.location.coordinates;
   const rule = await radiusFor(body, Number.MAX_SAFE_INTEGER);
-  if (distanceKm(body, { lat, lng }) > rule.maxRadiusKm) throw new ApiError(400, 'Car aapke area se bahar hai');
+  if (distanceKm(body, { lat, lng }) > rule.maxRadiusKm) throw new ApiError(400, 'This car is outside your area');
 
   const settings = await getSettings();
   const base = quote(car, body);
@@ -104,16 +104,16 @@ userBookingRouter.post('/', async (req, res) => {
 
   const booking = await withCarLock(car._id, async (session) => {
     if (!(await Car.exists({ _id: car._id, status: 'approved' }).session(session))) {
-      throw new ApiError(404, 'Car available nahi hai');
+      throw new ApiError(404, 'Car is not available');
     }
     const pending = await Booking.exists({
       userId: req.user._id,
       status: 'payment_pending',
       holdExpiresAt: { $gt: new Date() },
     }).session(session);
-    if (pending) throw new ApiError(409, 'Pehle pending payment wali booking poori ya cancel karein');
+    if (pending) throw new ApiError(409, 'Complete or cancel your pending-payment booking first');
     const busy = await busyCarIds({ start: body.start, end, bufferMinutes: settings.bookingBufferMinutes, carId: car._id, session });
-    if (busy.length) throw new ApiError(409, 'Is time par car available nahi hai');
+    if (busy.length) throw new ApiError(409, 'The car is not available for this time');
 
     const doc = new Booking({
       userId: req.user._id,
@@ -143,7 +143,7 @@ userBookingRouter.post('/', async (req, res) => {
 
 const assertPayable = (booking) => {
   assertStatus(booking, 'payment_pending');
-  if (booking.holdExpiresAt < new Date()) throw new ApiError(409, 'Payment time khatam ho gaya');
+  if (booking.holdExpiresAt < new Date()) throw new ApiError(409, 'The payment window has expired');
 };
 
 userBookingRouter.post('/:id/pay', async (req, res) => {
@@ -180,17 +180,17 @@ userBookingRouter.post('/:id/pay-dues', async (req, res) => {
   await collectDues(booking._id);
   const fresh = await find(req);
   if (fresh.dues.some((d) => !d.paidAt && d.dueDate <= new Date())) {
-    throw new ApiError(409, 'Wallet me balance kam hai, pehle top-up karein');
+    throw new ApiError(409, 'Insufficient wallet balance. Please top up first.');
   }
   await send(res, fresh);
 });
 
 userBookingRouter.post('/:id/cancel', async (req, res) => {
-  const { reason } = z.object({ reason: z.string().trim().max(300).default('User ne cancel ki') }).parse(req.body ?? {});
+  const { reason } = z.object({ reason: z.string().trim().max(300).default('Cancelled by user') }).parse(req.body ?? {});
   const booking = await find(req);
   assertStatus(booking, 'payment_pending', 'requested', 'confirmed');
   if (booking.status === 'confirmed' && booking.start <= new Date()) {
-    throw new ApiError(409, 'Start time nikal gaya. Gaadi nahi mili to problem report karein');
+    throw new ApiError(409, 'The start time has passed. If you did not get the car, report a problem.');
   }
   cancel(booking, 'user', reason, userRefundPercent(booking));
   await saveBooking(booking);

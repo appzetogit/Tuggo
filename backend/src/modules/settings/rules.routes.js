@@ -23,7 +23,7 @@ const rules = z
   })
   .refine((r) => r.lateCancelHours <= r.freeCancelHours, {
     path: ['lateCancelHours'],
-    message: 'Late cancel ghante, free cancel ghanton se zyada nahi ho sakte',
+    message: 'Late-cancel hours cannot exceed free-cancel hours',
   });
 
 const view = (s) => Object.fromEntries(Object.keys(rules.shape).map((key) => [key, s[key]]));

@@ -20,7 +20,7 @@ teamRouter.param('id', validateId);
 const find = async (id) => {
   const admin = await Admin.findById(id);
   if (!admin) throw new ApiError(404, 'Admin not found');
-  if (admin.role === 'super_admin') throw new ApiError(403, 'Super admin ko yahan se badal nahi sakte');
+  if (admin.role === 'super_admin') throw new ApiError(403, 'The super admin cannot be changed here');
   return admin;
 };
 const endSessions = (id) => Session.deleteMany({ subjectId: id, kind: 'admin' });
@@ -32,7 +32,7 @@ teamRouter.get('/', async (_req, res) => {
 
 teamRouter.post('/', async (req, res) => {
   const body = z.object({ name, email: z.email().toLowerCase(), password: adminPassword, permissions }).parse(req.body);
-  if (await Admin.exists({ email: body.email })) throw new ApiError(409, 'Is email ka admin pehle se hai');
+  if (await Admin.exists({ email: body.email })) throw new ApiError(409, 'An admin with this email already exists');
   const { password, ...fields } = body;
   const admin = await Admin.create({ ...fields, role: 'admin', passwordHash: await bcrypt.hash(password, 12) });
   await audit(req, 'admin.create', 'Admin', admin._id, { email: admin.email, permissions: body.permissions });

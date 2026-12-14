@@ -34,11 +34,11 @@ export function accountRouter(role) {
     const body = z
       .object({
         type: z.enum(KYC_TYPES),
-        expiry: z.coerce.date().min(new Date(), 'Document expired hai').optional(),
+        expiry: z.coerce.date().min(new Date(), 'Document has expired').optional(),
       })
       .refine((b) => b.type !== 'driving_licence' || b.expiry, {
         path: ['expiry'],
-        message: 'Licence ki expiry date required',
+        message: 'Licence expiry date is required',
       })
       .parse(req.body ?? {});
     const file = await saveFile(req.file);
@@ -56,7 +56,7 @@ export function accountRouter(role) {
         .object({
           accountName: z.string().trim().min(2),
           accountNumber: z.string().regex(/^\d{9,18}$/, 'Account number 9-18 digit'),
-          ifsc: z.string().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC galat hai'),
+          ifsc: z.string().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC code'),
         })
         .parse(req.body);
       await req.user.save();

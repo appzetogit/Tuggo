@@ -22,7 +22,7 @@ const SIGNATURES = [
 export async function saveFile(file, folder = 'kyc') {
   if (!file) throw new ApiError(400, 'File required');
   const type = SIGNATURES.find((s) => s.bytes.every((b, i) => file.buffer[i] === b));
-  if (!type) throw new ApiError(400, 'Sirf JPG, PNG ya PDF allowed');
+  if (!type) throw new ApiError(400, 'Only JPG, PNG or PDF files are allowed');
   const root = rootOf(folder);
   await mkdir(root, { recursive: true });
   const fileName = `${randomUUID()}.${type.ext}`;

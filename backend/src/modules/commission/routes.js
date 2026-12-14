@@ -48,7 +48,7 @@ commissionRouter.put('/rules', async (req, res) => {
     body.scope === 'category'
       ? CATEGORIES.includes(body.key)
       : isValidObjectId(body.key) && (await CarModel.exists({ _id: body.key }));
-  if (!known) throw new ApiError(400, 'Model ya category nahi mili');
+  if (!known) throw new ApiError(400, 'Model or category not found');
   const rule = await CommissionRule.findOneAndUpdate(
     { scope: body.scope, key: body.key },
     { percent: body.percent },

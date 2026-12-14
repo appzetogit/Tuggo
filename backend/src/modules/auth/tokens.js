@@ -28,7 +28,7 @@ export async function consumeRefresh(token, kind) {
   const session =
     token &&
     (await Session.findOneAndDelete({ tokenHash: sha256(token), kind, expiresAt: { $gt: new Date() } }));
-  if (!session) throw new ApiError(401, 'Session expired, dobara login karein');
+  if (!session) throw new ApiError(401, 'Session expired. Please log in again.');
   return session.subjectId;
 }
 

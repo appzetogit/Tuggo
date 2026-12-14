@@ -11,7 +11,7 @@ const schema = z.object({
   // Nginx/load balancer ke peeche: kitne proxy hops (0 = koi nahi). Isi se rate limit asli IP dekhta hai
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // SIRF testing: set karne par login OTP hamesha yahi code hota hai (SMS nahi jata). Launch se pehle khali karein
-  OTP_FIXED_CODE: z.string().regex(/^\d{4,6}$/, '4 se 6 digit').optional().or(z.literal('').transform(() => undefined)),
+  OTP_FIXED_CODE: z.string().regex(/^\d{4,6}$/, 'Must be 4 to 6 digits').optional().or(z.literal('').transform(() => undefined)),
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
@@ -19,11 +19,11 @@ const schema = z.object({
 
 export const env = schema
   .refine((e) => e.NODE_ENV === 'production' || !e.RAZORPAY_KEY_ID.startsWith('rzp_live_'), {
-    message: 'Development me live Razorpay key allowed nahi',
+    message: 'Live Razorpay keys are not allowed in development',
     path: ['RAZORPAY_KEY_ID'],
   })
   .refine((e) => e.NODE_ENV !== 'production' || (!e.CORS_ORIGIN.includes('*') && !e.JWT_SECRET.startsWith('change-me')), {
-    message: 'Production me CORS_ORIGIN specific aur JWT_SECRET naya hona chahiye',
+    message: 'Production needs a specific CORS_ORIGIN and a new JWT_SECRET',
     path: ['NODE_ENV'],
   })
   .parse(process.env);

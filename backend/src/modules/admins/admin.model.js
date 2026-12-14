@@ -17,7 +17,7 @@ const adminSchema = new mongoose.Schema(
 export const Admin = mongoose.model('Admin', adminSchema);
 
 // bcrypt 72 byte ke aage dhyan nahi deta
-export const adminPassword = z.string().min(8, 'Password kam se kam 8 characters').max(72);
+export const adminPassword = z.string().min(8, 'Password must be at least 8 characters').max(72);
 
 export const publicAdmin = ({ _id, name, email, role, permissions, isActive, createdAt }) => ({
   id: _id,

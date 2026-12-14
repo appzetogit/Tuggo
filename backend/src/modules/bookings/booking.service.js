@@ -12,10 +12,10 @@ export function markPaid(booking, settings) {
   booking.paidAt = new Date();
   if (booking.instantBooking) {
     booking.startOtp = newOtp();
-    move(booking, 'confirmed', 'user', 'Payment ho gaya');
+    move(booking, 'confirmed', 'user', 'Payment received');
   } else {
     booking.respondBy = new Date(Date.now() + settings.ownerResponseMinutes * 60_000);
-    move(booking, 'requested', 'user', 'Payment ho gaya');
+    move(booking, 'requested', 'user', 'Payment received');
   }
 }
 
@@ -68,8 +68,8 @@ export const returnOtpValid = (booking, now = new Date()) =>
 // Start ke baad handover na hua ho: kiski galti hai ye admin tay karta hai
 export async function reportIssue(booking, by, reason) {
   assertStatus(booking, 'confirmed');
-  if (booking.start > new Date()) throw new ApiError(409, 'Start time ke baad hi report kar sakte hain');
-  if (booking.issue) throw new ApiError(409, 'Report pehle hi ho chuki hai, admin dekh raha hai');
+  if (booking.start > new Date()) throw new ApiError(409, 'You can report only after the start time');
+  if (booking.issue) throw new ApiError(409, 'Already reported. An admin is reviewing it.');
   booking.issue = { by, reason, at: new Date() };
   await booking.save();
 }
@@ -81,7 +81,7 @@ export function move(booking, status, by, note) {
 
 export function assertStatus(booking, ...allowed) {
   if (!booking || !allowed.includes(booking.status)) {
-    throw new ApiError(409, 'Booking ki current state me ye action nahi ho sakta');
+    throw new ApiError(409, 'This action is not allowed in the booking\'s current state');
   }
 }
 
@@ -148,13 +148,13 @@ export async function sweep(now = new Date()) {
     [
       { status: 'requested', respondBy: { $lt: now } },
       (b) => {
-        cancel(b, 'system', 'Owner ne time par jawab nahi diya', 100);
+        cancel(b, 'system', 'The owner did not respond in time', 100);
         b.status = 'expired';
         b.history.at(-1).status = 'expired';
       },
     ],
     [{ status: 'confirmed', end: { $lt: now }, issue: null }, (b) => {
-      b.issue = { by: 'system', reason: 'Booking time khatam, handover nahi hua', at: now };
+      b.issue = { by: 'system', reason: 'Booking time ended without a handover', at: now };
     }],
     [{ status: 'returned' }, (b) => {
       if (now - (b.reviewFrom ?? b.dropoff.at) >= b.policy.returnReviewHours * HOUR) complete(b, 'system', 'Review window khatam');

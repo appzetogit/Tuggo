@@ -43,7 +43,7 @@ for (const [path, Model, schema] of [
   ['models', CarModel, modelBody],
 ]) {
   const checkBrand = async (brandId) => {
-    if (brandId && !(await Brand.exists({ _id: brandId }))) throw new ApiError(400, 'Brand nahi mila');
+    if (brandId && !(await Brand.exists({ _id: brandId }))) throw new ApiError(400, 'Brand not found');
   };
 
   adminCatalogRouter.post(`/${path}`, async (req, res) => {

@@ -13,7 +13,7 @@ import { ratingSummaryFor } from '../reviews/review.model.js';
 import { listCarReviews } from '../reviews/review.routes.js';
 import { findVisibleCar, visibleCarFilter, visibleOwnerStages } from './visibility.js';
 
-const start = z.coerce.date().refine((d) => d > new Date(), 'Start time future me hona chahiye');
+const start = z.coerce.date().refine((d) => d > new Date(), 'Start time must be in the future');
 const plan = z.enum(PLAN_TYPES);
 const qty = z.coerce.number().int().min(1);
 
@@ -33,9 +33,9 @@ const searchQuery = z
   })
   .refine((q) => !q.start === !q.qty && (!q.start || q.plan), {
     path: ['start'],
-    message: 'Availability ke liye plan, qty aur start teeno dein',
+    message: 'Provide plan, qty and start to check availability',
   })
-  .refine((q) => !q.qty || !q.plan || q.qty <= MAX_UNITS[q.plan], { path: ['qty'], message: 'Qty bahut zyada hai' });
+  .refine((q) => !q.qty || !q.plan || q.qty <= MAX_UNITS[q.plan], { path: ['qty'], message: 'Quantity is too high' });
 
 // Booking se pehle reg. number, documents aur exact location nahi dikhte
 const card = (car, model, extra) => ({
@@ -117,7 +117,7 @@ userCarRouter.get('/', async (req, res) => {
 
 const findVisible = async (id, validUntil) => {
   const car = await findVisibleCar(id, validUntil);
-  if (!car) throw new ApiError(404, 'Car available nahi hai');
+  if (!car) throw new ApiError(404, 'Car is not available');
   return car;
 };
 
@@ -148,7 +148,7 @@ userCarRouter.get('/:id/photos/:photoId', async (req, res) => {
 userCarRouter.post('/:id/quote', async (req, res) => {
   const body = z
     .object({ plan, qty, start, lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
-    .refine((b) => b.qty <= MAX_UNITS[b.plan], { path: ['qty'], message: 'Qty bahut zyada hai' })
+    .refine((b) => b.qty <= MAX_UNITS[b.plan], { path: ['qty'], message: 'Quantity is too high' })
     .parse(req.body);
   const end = endOf(body.plan, body.qty, body.start);
   const car = await findVisible(req.params.id, end);
@@ -165,10 +165,10 @@ userCarRouter.post('/:id/quote', async (req, res) => {
       },
     },
   ]);
-  if (!near) throw new ApiError(400, 'Car aapke area se bahar hai');
+  if (!near) throw new ApiError(400, 'This car is outside your area');
 
   const { bookingBufferMinutes } = await getSettings();
   const busy = await busyCarIds({ start: body.start, end, bufferMinutes: bookingBufferMinutes, carId: car._id });
-  if (busy.length) throw new ApiError(409, 'Is time par car available nahi hai');
+  if (busy.length) throw new ApiError(409, 'The car is not available for this time');
   res.json({ success: true, data: quote(car, body) });
 });

@@ -25,7 +25,7 @@ blockRouter.get('/', async (req, res) => {
 blockRouter.post('/', async (req, res) => {
   const body = z
     .object({ from: z.coerce.date(), to: z.coerce.date(), reason: z.string().trim().max(200).optional() })
-    .refine((b) => b.to > b.from && b.to > new Date(), { path: ['to'], message: 'Dates galat hain' })
+    .refine((b) => b.to > b.from && b.to > new Date(), { path: ['to'], message: 'Invalid dates' })
     .parse(req.body);
   const carId = req.params.id;
   const block = await withCarLock(carId, async (session) => {
@@ -35,7 +35,7 @@ blockRouter.post('/', async (req, res) => {
       start: { $lt: body.to },
       end: { $gt: body.from },
     }).session(session);
-    if (clash) throw new ApiError(409, 'In dates me pehle se booking hai');
+    if (clash) throw new ApiError(409, 'There is already a booking on these dates');
     const [doc] = await CarBlock.create([{ ...body, carId }], { session });
     return doc;
   });

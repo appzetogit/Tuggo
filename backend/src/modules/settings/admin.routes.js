@@ -11,7 +11,7 @@ import { City, getSettings } from './radius.js';
 const km = z.number().min(1).max(500);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
-const ordered = [(v) => v.defaultRadiusKm <= v.maxRadiusKm, { path: ['maxRadiusKm'], message: 'Max, default se kam nahi ho sakta' }];
+const ordered = [(v) => v.defaultRadiusKm <= v.maxRadiusKm, { path: ['maxRadiusKm'], message: 'Maximum cannot be less than the default' }];
 
 const globalBody = z.object({ defaultRadiusKm: km, maxRadiusKm: km }).refine(...ordered);
 const cityBody = z
