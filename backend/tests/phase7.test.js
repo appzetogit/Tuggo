@@ -25,8 +25,8 @@ beforeAll(async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   const a = await Admin.create({ role: 'super_admin', name: 'A', email: 'a@test.local', passwordHash: await bcrypt.hash('x', 4) });
   admin = (await issueTokens(a._id, 'admin')).accessToken;
-  const o = await User.create({ phone: '9000000070', name: '=HYPERLINK("x")', roles: ['owner'] });
-  const o2 = await User.create({ phone: '9000000071', roles: ['owner'] });
+  const o = await User.create({ phone: '9000000070', name: '=HYPERLINK("x")', roles: ['owner'], ownerApproval: 'approved' });
+  const o2 = await User.create({ phone: '9000000071', roles: ['owner'], ownerApproval: 'approved' });
   owner = (await issueTokens(o._id, 'user')).accessToken;
   other = (await issueTokens(o2._id, 'user')).accessToken;
   const booking = await Booking.create({
@@ -56,7 +56,7 @@ describe('reports and notifications', () => {
   });
 
   it('report groups and CSV is formula safe', async () => {
-    const rows = (await get(admin, `/admin/stats/report?by=city&from=${day}&to=${day}`).expect(200)).body.data;
+    const rows = (await get(admin, `/admin/stats/report?by=zone&from=${day}&to=${day}`).expect(200)).body.data;
     expect(rows).toEqual([{ label: 'Other', entries: 1, gross: 100000, commission: 10000, owner: 90000, tax: 0 }]);
     const byDay = (await get(admin, `/admin/stats/report?by=day&from=${day}&to=${day}`).expect(200)).body.data;
     expect(byDay).toEqual([{ label: day, entries: 1, gross: 100000, commission: 10000, owner: 90000, tax: 0 }]);

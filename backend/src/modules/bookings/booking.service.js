@@ -117,7 +117,7 @@ export function returnCharges(booking, odometer, at) {
   if (lateMs > booking.policy.lateGraceMinutes * 60_000) {
     const hours = Math.ceil(lateMs / HOUR);
     const amount = Math.round(hours * booking.price.lateHourRate * booking.policy.lateFeeMultiplier);
-    if (amount) charges.push({ type: 'late', amount, note: `${hours} ghante late` });
+    if (amount) charges.push({ type: 'late', amount, note: `${hours} hour(s) late` });
   }
   return charges;
 }
@@ -144,7 +144,7 @@ export function complete(booking, by, note) {
 // Har minute chalne wala kaam
 export async function sweep(now = new Date()) {
   const jobs = [
-    [{ status: 'payment_pending', holdExpiresAt: { $lt: now } }, (b) => move(b, 'expired', 'system', 'Payment time khatam')],
+    [{ status: 'payment_pending', holdExpiresAt: { $lt: now } }, (b) => move(b, 'expired', 'system', 'Payment window expired')],
     [
       { status: 'requested', respondBy: { $lt: now } },
       (b) => {
@@ -157,7 +157,7 @@ export async function sweep(now = new Date()) {
       b.issue = { by: 'system', reason: 'Booking time ended without a handover', at: now };
     }],
     [{ status: 'returned' }, (b) => {
-      if (now - (b.reviewFrom ?? b.dropoff.at) >= b.policy.returnReviewHours * HOUR) complete(b, 'system', 'Review window khatam');
+      if (now - (b.reviewFrom ?? b.dropoff.at) >= b.policy.returnReviewHours * HOUR) complete(b, 'system', 'Review window ended');
     }],
   ];
   for (const [filter, apply] of jobs) {

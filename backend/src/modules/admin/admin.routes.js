@@ -33,6 +33,7 @@ adminRouter.get('/users', async (req, res) => {
       role: z.enum(['user', 'owner']).optional(),
       status: z.enum(['active', 'blocked']).optional(),
       pendingKyc: z.enum(['true']).optional(),
+      ownerApproval: z.enum(['pending', 'approved', 'rejected']).optional(),
       search: z.string().trim().max(60).optional(),
       page: z.coerce.number().int().min(1).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(10),
@@ -42,6 +43,7 @@ adminRouter.get('/users', async (req, res) => {
   const filter = {};
   if (query.role) filter.roles = query.role;
   if (query.status) filter.status = query.status;
+  if (query.ownerApproval) Object.assign(filter, { roles: 'owner', ownerApproval: query.ownerApproval });
   if (query.pendingKyc) filter._id = { $in: await KycDocument.distinct('userId', { status: 'pending' }) };
   if (query.search) {
     const safe = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -73,6 +75,23 @@ adminRouter.patch('/users/:id/status', async (req, res) => {
   if (!user) throw new ApiError(404, 'User not found');
   if (status === 'blocked') await Session.deleteMany({ subjectId: user._id, kind: 'user' });
   await audit(req, `user.${status}`, 'User', user._id);
+  res.json({ success: true, data: publicUser(user) });
+});
+
+adminRouter.patch('/users/:id/owner-approval', async (req, res) => {
+  const body = z
+    .object({ status: z.enum(['approved', 'rejected']), reason: z.string().trim().max(300).optional() })
+    .refine((b) => b.status !== 'rejected' || b.reason, { path: ['reason'], message: 'Reason required' })
+    .parse(req.body);
+  const user = await User.findById(req.params.id);
+  if (!user?.roles.includes('owner')) throw new ApiError(404, 'Owner not found');
+  if (body.status === 'approved' && kycStatus('owner', await KycDocument.find({ userId: user._id })) !== 'approved') {
+    throw new ApiError(400, 'Approve the owner\'s KYC first');
+  }
+  user.set({ ownerApproval: body.status, ownerRejectReason: body.status === 'rejected' ? body.reason : undefined });
+  await user.save();
+  await notify([{ userId: user._id, audience: 'owner', title: `Owner account ${body.status}`, body: user.ownerRejectReason }]);
+  await audit(req, `owner.${body.status}`, 'User', user._id, { reason: body.reason });
   res.json({ success: true, data: publicUser(user) });
 });
 

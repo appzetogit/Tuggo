@@ -123,6 +123,7 @@ adminCarRouter.post('/:id/review', async (req, res) => {
     const docs = await KycDocument.find({ userId: car.ownerId });
     if (owner?.status !== 'active') throw new ApiError(400, 'Owner account is not active');
     if (kycStatus('owner', docs) !== 'approved') throw new ApiError(400, 'Approve the owner\'s KYC first');
+    if (owner.ownerApproval !== 'approved') throw new ApiError(400, 'Approve the owner account first');
     const missing = missingItems(car);
     if (missing.length) throw new ApiError(400, `Cannot approve: ${missing.join(', ')}`);
     car.set({ status: car.resumePaused ? 'paused' : 'approved', reason: undefined, resumePaused: false });

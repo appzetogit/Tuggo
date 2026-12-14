@@ -58,7 +58,7 @@ describe('admin access control', () => {
     }
     await get(token, '/admin/stats/report?by=day&from=2026-01-01&to=2026-01-02').expect(403);
     const alerts = (await get(token, '/admin/stats/alerts').expect(200)).body.data;
-    expect(Object.keys(alerts)).toEqual(['carApprovals', 'kycDocs']);
+    expect(Object.keys(alerts)).toEqual(['carApprovals', 'ownerApprovals', 'kycDocs']);
   });
 
   it('permission change applies to the existing token', async () => {

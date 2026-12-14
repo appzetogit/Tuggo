@@ -9,7 +9,7 @@ import { Brand, CarModel, CATEGORIES, FUELS, TRANSMISSIONS } from './catalog.mod
 const name = z.string().trim().min(1).max(60);
 const brandBody = z.object({ name, isActive: z.boolean().optional() });
 const modelBody = z.object({
-  brandId: z.string().regex(/^[a-f\d]{24}$/i, 'Brand chunein'),
+  brandId: z.string().regex(/^[a-f\d]{24}$/i, 'Select a brand'),
   name,
   category: z.enum(CATEGORIES),
   seats: z.coerce.number().int().min(2).max(14),

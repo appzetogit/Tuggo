@@ -1,0 +1,180 @@
+%% =====================================================================================
+%% TUGGO - Flutter developer guide (User app + Owner app)
+%% View: paste into https://mermaid.live  or use a Mermaid preview extension.
+%% The comments (lines starting with %%) are part of the guide. Read them too.
+%% =====================================================================================
+%% -
+%% BASE URL      https://taxi.tuggo.in/api/v1          Health check: GET /health
+%% AUTH HEADER   Authorization: Bearer ACCESS_TOKEN    (every call except /auth/* and /health)
+%% -
+%% SUCCESS       { "success": true, "data": ... }      (some actions return only success)
+%% ERROR         { "success": false, "message": "...", "details": ... }
+%%               Show "message" to the user. On "Validation failed", details = [{field, message}].
+%%               On car submit, details = list of missing items.
+%% STATUS CODES  400 bad input, 401 token invalid/expired, 403 blocked or not allowed,
+%%               404 not found, 409 wrong state (reload the screen), 429 too many requests,
+%%               501 feature not configured on the server, 502 payment gateway problem.
+%% -
+%% MONEY         Always integer PAISE. 250000 = Rs 2,500.00. Never calculate prices in the app.
+%% DATES         ISO 8601 with timezone, e.g. 2027-01-31T10:00:00+05:30
+%% LOCATION      Requests use lat and lng. Owner car responses return GeoJSON:
+%%               location.coordinates = [lng, lat]   (longitude first)
+%% IDS           Cars, bookings, users, documents use "id". Notifications, wallet transactions,
+%%               brands, models, blocks and earnings use "_id".
+%% FILES         multipart/form-data, field name "file", JPG / PNG (PDF for documents), max 5 MB.
+%%               Car photos are private: send the Authorization header when loading the image.
+%% PHONE         10 digit Indian mobile starting 6-9, without +91.
+%% LIMITS        300 requests/minute per IP. OTP request/verify: 30 per 15 minutes per IP.
+%% -
+%% TOKENS        accessToken lives 15 minutes. refreshToken lives 30 days and works ONCE.
+%%               Every refresh returns a NEW pair: save both. Run only one refresh at a time
+%%               (queue the other requests), otherwise the user gets logged out.
+%%               Keep tokens in flutter_secure_storage.
+%% -
+%% TEST SERVER   SMS is not connected yet; ask the backend team for the test OTP.
+%%               Online payment answers 501 until Razorpay keys are added on the server.
+%% =====================================================================================
+
+flowchart TD
+
+  subgraph AUTH["1. Login (both apps)"]
+    A0([App start]) --> A1{Refresh token saved?}
+    A1 -- yes --> A5["POST /auth/refresh<br/>body: refreshToken<br/>returns: accessToken, refreshToken"]
+    A1 -- no --> A2["Phone screen<br/>POST /auth/otp/request<br/>body: phone<br/>returns: expiresInSeconds = 300<br/>resend only after 30 s"]
+    A2 --> A3["OTP screen - allow 4 to 6 digits<br/>POST /auth/otp/verify<br/>body: phone, otp, role = user OR owner<br/>returns: accessToken, refreshToken, user"]
+    A3 -- "400 wrong or expired, max 5 tries" --> A2
+    A3 -- "403 account blocked" --> AX([Show blocked screen])
+    A3 --> A4([Home of that app])
+    A5 -- ok --> A4
+    A5 -- "401 or 403" --> A2
+    A4 -. logout .-> A6["POST /auth/logout<br/>body: refreshToken"]
+  end
+
+  subgraph UPROF["2. User app: profile and KYC"]
+    U1["GET /user/profile<br/>name, email, phone, kycStatus"] --> U2["PATCH /user/profile<br/>body: name, email"]
+    U1 --> U3{kycStatus}
+    U3 -- "missing / rejected / expired" --> U4["POST /user/kyc  (multipart)<br/>type = driving_licence OR id_proof<br/>expiry required for licence<br/>file<br/>BOTH documents are required"]
+    U4 --> U5["GET /user/kyc<br/>status + documents with reason"]
+    U5 --> U3
+    U3 -- pending --> U6([Waiting for admin review])
+    U3 -- approved --> U7([Allowed to book])
+  end
+
+  subgraph SEARCH["3. User app: find a car"]
+    S1["Get device location"] --> S2["GET /user/cars<br/>query: lat, lng  (required)<br/>radiusKm, page, limit<br/>plan = hourly daily weekly monthly yearly<br/>qty + start (send plan, qty, start together)<br/>category = hatchback sedan suv muv luxury<br/>fuel = petrol diesel cng electric hybrid<br/>transmission = manual automatic"]
+    S2 --> S3{data.serviceable}
+    S3 -- false --> S4([Show: not available in your area])
+    S3 -- true --> S5["List: items, total, page<br/>radiusKm, maxRadiusKm, zone (name or null)<br/>each car: id, brand, model, year, color, seats,<br/>plans with price + kmLimit + minUnits, deposit,<br/>extraKmRate, instantBooking, photos (ids),<br/>distanceKm, rating average + count"]
+    S5 --> S6["GET /user/cars/:id<br/>GET /user/cars/:id/photos/:photoId<br/>GET /user/cars/:id/reviews"]
+    S6 --> S7["POST /user/cars/:id/quote<br/>body: plan, qty, start, lat, lng<br/>returns: end, rate, rent, deposit, total,<br/>payableNow, installments, kmLimit, extraKmRate<br/>Tax is added when the booking is created"]
+  end
+
+  subgraph PAY["4. User app: book and pay"]
+    P1["POST /user/bookings<br/>body: carId, plan, qty, start, lat, lng<br/>returns booking with status payment_pending<br/>price.payableNow and holdExpiresAt (10 min)<br/>403 KYC not approved, 409 slot taken or dues pending"]
+    P1 --> P2["POST /user/bookings/:id/pay<br/>body: useWallet true or false"]
+    P2 --> P3{data.paid}
+    P3 -- "true: wallet covered it" --> P7([Booking is paid])
+    P3 -- false --> P4["data.checkout: paymentId, orderId,<br/>amount, currency, keyId<br/>Open razorpay_flutter with these"]
+    P4 -- success --> P5["POST /user/payments/:paymentId/verify<br/>body: razorpayPaymentId, signature"]
+    P4 -- "failed or closed" --> P6([Retry before holdExpiresAt])
+    P5 -- "409 not captured yet" --> P5
+    P5 --> P7
+    P7 --> P8{car.instantBooking}
+    P8 -- true --> B3
+    P8 -- false --> B2
+  end
+
+  subgraph STATE["5. Booking status (same for both apps)"]
+    B1[payment_pending] -- paid --> B2[requested]
+    B1 -- "not paid in time" --> BE[expired]
+    B2 -- "owner accepts" --> B3[confirmed]
+    B2 -- "owner rejects" --> BR[rejected]
+    B2 -- "no answer in 30 min" --> BE
+    B3 -- "handover with start OTP" --> B4[ongoing]
+    B4 -- "return with return OTP" --> B5[returned]
+    B5 -- "user accepts, or review window ends" --> B7[completed]
+    B5 -- "user disputes" --> B6[disputed]
+    B6 -- "admin decides" --> B7
+    B1 -- cancel --> BC[cancelled]
+    B2 -- cancel --> BC
+    B3 -- cancel --> BC
+  end
+
+  subgraph TRIP["6. User app: my trips"]
+    T1["GET /user/bookings<br/>GET /user/bookings/:id<br/>car name, owner, price, dues, charges, history<br/>Owner phone, car number and address<br/>appear only from confirmed"]
+    T1 --> T2["confirmed: show startOtp (4 digits) to the owner<br/>at pickup"]
+    T2 --> T3["ongoing: tap Return car<br/>POST /user/bookings/:id/return-otp<br/>returns endOtp, validMinutes = 15<br/>this moment counts as the return time"]
+    T3 --> T4{"returned: check charges<br/>extra_km late damage fuel cleaning other"}
+    T4 -- accept --> T5["POST /user/bookings/:id/confirm-return"]
+    T4 -- disagree --> T6["POST /user/bookings/:id/dispute<br/>body: reason (min 5 letters)"]
+    T5 --> T7["completed<br/>POST /user/bookings/:id/review<br/>rating 1-5, comment, tags:<br/>clean well_maintained smooth_pickup<br/>on_time polite value_for_money"]
+    T1 --> T8["Cancel: POST /user/bookings/:id/cancel  (reason)<br/>Refund goes to wallet, deposit is always returned"]
+    T1 --> T9["Car not received after start time<br/>POST /user/bookings/:id/report-issue (reason)"]
+    T1 --> T10["Unpaid instalment or balance in dues<br/>POST /user/bookings/:id/pay-dues"]
+  end
+
+  subgraph WALLET["7. User app: wallet and more"]
+    W1["GET /user/wallet<br/>balance, transactions<br/>kind: topup booking refund deposit_refund due adjustment"]
+    W1 --> W2["POST /user/wallet/topup<br/>body: amount in paise, min 100<br/>then Razorpay + verify, same as booking"]
+    N1["GET /user/notifications<br/>items, unread<br/>POST /user/notifications/:id/read<br/>No push yet: refresh on open and pull"]
+    N2["GET /user/reviews<br/>GET and POST /user/feedback<br/>category = bug feature service other<br/>message (min 5), subject, rating, bookingId"]
+  end
+
+  subgraph ONB["8. Owner app: onboarding and approval"]
+    O1["GET /owner/profile<br/>kycStatus, ownerApproval, ownerRejectReason, bank"]
+    O1 --> O2["PATCH /owner/profile  (name, email)"]
+    O1 --> O3["POST /owner/kyc  (multipart)<br/>type = id_proof, file"]
+    O1 --> O4["PUT /owner/bank<br/>accountName, accountNumber 9-18 digits, ifsc<br/>needed for payouts"]
+    O3 --> O5{ownerApproval}
+    O5 -- pending --> O6([Under review by admin])
+    O5 -- rejected --> O7([Show ownerRejectReason<br/>uploading a new document sends it for review again])
+    O7 --> O3
+    O5 -- approved --> O8([Cars can be approved and shown to users])
+  end
+
+  subgraph CARS["9. Owner app: cars"]
+    C1["GET /owner/catalog<br/>brands, models (category, seats, fuel, transmission)"] --> C2["POST /owner/cars<br/>required: modelId, regNo, year<br/>color, address, location lat + lng<br/>plans.daily etc: price, kmLimit, minUnits<br/>deposit, extraKmRate, instantBooking<br/>status = draft"]
+    C2 --> C3["PATCH /owner/cars/:id"]
+    C2 --> C4["POST /owner/cars/:id/photos  (3 to 10, JPG or PNG)<br/>DELETE /owner/cars/:id/photos/:photoId"]
+    C2 --> C5["POST /owner/cars/:id/documents<br/>type = rc insurance puc permit<br/>expiry required except rc"]
+    C4 --> C6["GET /owner/cars/:id<br/>data.missing lists what is still needed"]
+    C5 --> C6
+    C6 -- "missing is empty" --> C7["POST /owner/cars/:id/submit"]
+    C7 --> C8[pending_approval]
+    C8 -- "admin approves" --> C9[approved]
+    C8 -- "admin rejects, see reason" --> C10[rejected]
+    C10 -- "fix and submit again" --> C7
+    C9 -- "POST /owner/cars/:id/pause" --> C11[paused]
+    C11 -- "POST /owner/cars/:id/resume" --> C9
+    C9 -- "admin action" --> C12[suspended]
+    C9 -- "photo, document, model or number changed" --> C13["back to draft: submit again"]
+    C13 --> C7
+    C9 --> C14["Block dates<br/>GET and POST /owner/cars/:id/blocks<br/>body: from, to, reason<br/>DELETE /owner/cars/:id/blocks/:blockId"]
+    C15["GET /owner/cars  (my cars)"]
+  end
+
+  subgraph OTRIP["10. Owner app: bookings and money"]
+    K1["GET /owner/bookings<br/>GET /owner/bookings/:id<br/>only paid bookings are listed"]
+    K1 --> K2{status}
+    K2 -- "requested: answer before respondBy" --> K3["POST /owner/bookings/:id/accept<br/>POST /owner/bookings/:id/reject  (reason)"]
+    K2 -- confirmed --> K4["POST /owner/bookings/:id/photos<br/>stage = pickup, file"]
+    K4 --> K5["From 1 hour before start:<br/>POST /owner/bookings/:id/handover<br/>otp (ask the user), odometer, fuelPercent"]
+    K2 -- ongoing --> K6["Upload return photos (stage = return)<br/>POST /owner/bookings/:id/return<br/>otp (user's return OTP), odometer, fuelPercent<br/>extra km and late fee are added automatically"]
+    K2 -- returned --> K7["POST /owner/bookings/:id/charges<br/>type = damage fuel cleaning other<br/>amount in paise, note<br/>needs a return photo, within 24 hours"]
+    K2 -- confirmed --> K8["POST /owner/bookings/:id/cancel  (reason)<br/>POST /owner/bookings/:id/report-issue  (reason)<br/>report only after start time"]
+    K2 -- completed --> K9["POST /owner/bookings/:id/review<br/>rating, comment, tags"]
+    K10["GET /owner/earnings<br/>summary: available, onHold, processing, paid<br/>entries, payouts"]
+    K11["GET /owner/reviews  (optional carId)<br/>POST /owner/reviews/:id/reply  (text)<br/>GET and POST /owner/feedback<br/>GET /owner/notifications<br/>POST /owner/notifications/:id/read"]
+  end
+
+  subgraph GAPS["Not available in the API yet - do not build against these"]
+    G1["Push notifications and SMS<br/>Owner: loading own car photos and documents<br/>User and Owner: loading booking photos<br/>Ask the backend team before designing these screens"]
+  end
+
+  A4 ==>|role user| U1
+  A4 ==>|role owner| O1
+  U7 ==> S1
+  S7 ==> P1
+  P7 ==> T1
+  O8 ==> C1
+  C9 ==> K1

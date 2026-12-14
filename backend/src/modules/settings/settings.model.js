@@ -5,6 +5,7 @@ const settingsSchema = new mongoose.Schema(
     key: { type: String, default: 'platform', unique: true },
     defaultRadiusKm: { type: Number, default: 10, min: 1 },
     maxRadiusKm: { type: Number, default: 50, min: 1 },
+    serviceOnlyInZones: { type: Boolean, default: false },
     defaultCommissionPercent: { type: Number, default: 15, min: 0, max: 100 },
     paymentHoldMinutes: { type: Number, default: 10 },
     ownerResponseMinutes: { type: Number, default: 30 },

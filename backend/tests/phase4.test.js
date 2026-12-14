@@ -34,7 +34,7 @@ beforeAll(async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   const a = await Admin.create({ role: 'super_admin', name: 'A', email: 'a@test.local', passwordHash: await bcrypt.hash('x', 4) });
   admin = (await issueTokens(a._id, 'admin')).accessToken;
-  const o = await User.create({ phone: '9000000030', roles: ['owner'] });
+  const o = await User.create({ phone: '9000000030', roles: ['owner'], ownerApproval: 'approved' });
   owner = (await issueTokens(o._id, 'user')).accessToken;
   await KycDocument.create({ ...doc, userId: o._id, type: 'id_proof' });
   renters = [];

@@ -39,7 +39,7 @@ beforeAll(async () => {
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   const a = await Admin.create({ role: 'super_admin', name: 'A', email: 'a@test.local', passwordHash: await bcrypt.hash('x', 4) });
   admin = (await issueTokens(a._id, 'admin')).accessToken;
-  const o = await User.create({ phone: '9000000020', roles: ['owner'] });
+  const o = await User.create({ phone: '9000000020', roles: ['owner'], ownerApproval: 'approved' });
   const u = await User.create({ phone: '9000000021', roles: ['user'] });
   owner = (await issueTokens(o._id, 'user')).accessToken;
   user = (await issueTokens(u._id, 'user')).accessToken;
@@ -84,16 +84,44 @@ describe('radius search', () => {
     expect(await ids({ radiusKm: 40 })).toEqual([near.id, far.id]);
   });
 
-  it('admin max and city override are enforced', async () => {
+  it('admin max and zone override are enforced', async () => {
     await call(admin, 'put', '/admin/radius', { defaultRadiusKm: 5, maxRadiusKm: 2 }).expect(400);
     await call(admin, 'put', '/admin/radius', { defaultRadiusKm: 5, maxRadiusKm: 20 }).expect(200);
     expect((await search({ radiusKm: 400 })).radiusKm).toBe(20);
-    await call(admin, 'post', '/admin/radius/cities', { name: 'Pune', ...here, coverKm: 30, defaultRadiusKm: 30, maxRadiusKm: 30 }).expect(201);
+    const box = (name, size, radius) => ({
+      name,
+      points: [[-size, -size], [-size, size], [size, size], [size, -size]].map(([y, x]) => ({ lat: here.lat + y, lng: here.lng + x })),
+      defaultRadiusKm: radius,
+      maxRadiusKm: radius,
+    });
+    await call(admin, 'post', '/admin/radius/zones', { ...box('Line', 0.3, 30), points: [here, here] }).expect(400);
+    await call(admin, 'post', '/admin/radius/zones', box('Region', 1, 50)).expect(201);
+    const zone = await call(admin, 'post', '/admin/radius/zones', box('Pune', 0.3, 30)).expect(201);
+    await call(admin, 'put', `/admin/radius/zones/${zone.body.data._id}`, box('Pune', 0.25, 30)).expect(200);
     const data = await search();
-    expect(data.city).toBe('Pune');
+    expect(data.zone).toBe('Pune'); // chhota zone jeetta hai
     expect(data.total).toBe(2);
     const preview = await call(admin, 'get', `/admin/radius/preview?lat=${here.lat}&lng=${here.lng}&radiusKm=10`).expect(200);
     expect(preview.body.data).toHaveLength(1);
+  });
+
+  it('serves only inside zones when the admin turns it on', async () => {
+    const radius = { defaultRadiusKm: 5, maxRadiusKm: 20 };
+    await call(admin, 'put', '/admin/radius', { ...radius, serviceOnlyInZones: true }).expect(200);
+    expect((await search()).serviceable).toBe(true);
+    const outside = await search({ lat: here.lat + 5 });
+    expect(outside).toMatchObject({ serviceable: false, total: 0, zone: null });
+    await call(admin, 'put', '/admin/radius', { ...radius, serviceOnlyInZones: false }).expect(200);
+    expect((await search({ lat: here.lat + 5 })).serviceable).toBe(true);
+  });
+
+  it('keeps cars hidden until the owner account is approved', async () => {
+    const url = `/admin/users/${ownerDoc.userId}/owner-approval`;
+    await call(admin, 'patch', url, { status: 'rejected' }).expect(400);
+    await call(admin, 'patch', url, { status: 'rejected', reason: 'Fake address' }).expect(200);
+    expect((await search()).total).toBe(0);
+    await call(admin, 'patch', url, { status: 'approved' }).expect(200);
+    expect((await search()).total).toBe(2);
   });
 
   it('hides booked, blocked, expired-document and unverified-owner cars', async () => {

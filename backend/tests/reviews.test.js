@@ -54,7 +54,7 @@ beforeAll(async () => {
   viewerToken = (await issueTokens(viewerAdmin._id, 'admin')).accessToken;
 
   const user = await User.create({ phone: '9000000801', name: 'Renter One', roles: ['user'] });
-  const owner = await User.create({ phone: '9000000802', name: 'Owner One', roles: ['owner'] });
+  const owner = await User.create({ phone: '9000000802', name: 'Owner One', roles: ['owner'], ownerApproval: 'approved' });
   userId = user._id;
   ownerId = owner._id;
   userToken = (await issueTokens(user._id, 'user')).accessToken;

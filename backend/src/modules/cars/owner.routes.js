@@ -17,7 +17,7 @@ const planSchema = z.object({
 
 // Reg. number aur model: badalne par re-approval
 const identity = z.object({
-  modelId: z.string().regex(/^[a-f\d]{24}$/i, 'Model chunein'),
+  modelId: z.string().regex(/^[a-f\d]{24}$/i, 'Select a model'),
   regNo: z
     .string()
     .transform((v) => v.replace(/[\s-]/g, '').toUpperCase())

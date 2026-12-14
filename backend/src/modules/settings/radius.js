@@ -1,19 +1,32 @@
 import mongoose from 'mongoose';
 import { Settings } from './settings.model.js';
 
-const citySchema = new mongoose.Schema(
+const zoneSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, unique: true, trim: true },
-    lat: { type: Number, required: true },
-    lng: { type: Number, required: true },
-    coverKm: { type: Number, required: true }, // city ki seema: center se kitni door tak
+    points: [{ _id: false, lat: { type: Number, required: true }, lng: { type: Number, required: true } }],
     defaultRadiusKm: { type: Number, required: true },
     maxRadiusKm: { type: Number, required: true },
   },
   { timestamps: true },
 );
 
-export const City = mongoose.model('City', citySchema);
+export const Zone = mongoose.model('Zone', zoneSchema);
+
+// Ray casting: point polygon ke andar hai ya nahi
+export function inPolygon({ lat, lng }, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    if (a.lat > lat !== b.lat > lat && lng < ((b.lng - a.lng) * (lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
+  }
+  return inside;
+}
+
+// Zones overlap karein to sabse chhota (sabse specific) zone jeetta hai
+const area = (points) =>
+  Math.abs(points.reduce((sum, p, i) => sum + p.lng * points.at(i - 1).lat - points.at(i - 1).lng * p.lat, 0));
 
 export const getSettings = () =>
   Settings.findOneAndUpdate(
@@ -30,18 +43,16 @@ export function distanceKm(a, b) {
   return 12_742 * Math.asin(Math.sqrt(h));
 }
 
-// Point jis city ke andar hai (sabse nazdeeki center) uska radius, warna global
+// Point jis zone ke andar hai uska radius, warna global
 export async function radiusFor(point, requestedKm) {
-  const [settings, cities] = await Promise.all([getSettings(), City.find()]);
-  const city = cities
-    .map((c) => ({ c, d: distanceKm(point, c) }))
-    .filter(({ c, d }) => d <= c.coverKm)
-    .sort((a, b) => a.d - b.d)[0]?.c;
-  const rule = city ?? settings;
+  const [settings, zones] = await Promise.all([getSettings(), Zone.find()]);
+  const zone = zones.filter((z) => inPolygon(point, z.points)).sort((a, b) => area(a.points) - area(b.points))[0];
+  const rule = zone ?? settings;
   return {
     radiusKm: Math.min(requestedKm ?? rule.defaultRadiusKm, rule.maxRadiusKm),
     maxRadiusKm: rule.maxRadiusKm,
-    city: city?.name ?? null,
+    zone: zone?.name ?? null,
+    serviceable: Boolean(zone) || !settings.serviceOnlyInZones,
     bufferMinutes: settings.bookingBufferMinutes,
   };
 }

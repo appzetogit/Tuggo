@@ -17,6 +17,7 @@ import Reviews from './pages/Reviews.jsx';
 import Radius from './pages/Radius.jsx';
 import Settings from './pages/Settings.jsx';
 import Users from './pages/Users.jsx';
+import OwnerApprovals from './pages/OwnerApprovals.jsx';
 import Bookings from './pages/Bookings.jsx';
 import Cars from './pages/Cars.jsx';
 import Catalog from './pages/Catalog.jsx';
@@ -27,6 +28,7 @@ const queryClient = new QueryClient();
 const screens = {
   '/': <Dashboard />,
   '/users': <Users />,
+  '/owner-approvals': <OwnerApprovals />,
   '/car-approvals': <Cars key="queue" queue />,
   '/cars': <Cars key="all" />,
   '/catalog': <Catalog />,

@@ -47,6 +47,11 @@ export function accountRouter(role) {
     const old = await KycDocument.findOneAndDelete({ userId: req.user._id, type: body.type });
     if (old) await removeFile(old.fileName);
     const doc = await KycDocument.create({ userId: req.user._id, ...body, ...file });
+    // Rejected owner naya document bheje to dobara approval queue me
+    if (role === 'owner' && req.user.ownerApproval === 'rejected') {
+      req.user.set({ ownerApproval: 'pending', ownerRejectReason: undefined });
+      await req.user.save();
+    }
     res.status(201).json({ success: true, data: publicDoc(doc) });
   });
 

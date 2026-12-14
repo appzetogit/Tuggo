@@ -60,7 +60,7 @@ userBookingRouter.post('/', async (req, res) => {
   }
 
   if (await Booking.exists({ userId: req.user._id, ...overdueFilter() })) {
-    throw new ApiError(409, 'Pehle purana baaki paisa chukayein');
+    throw new ApiError(409, 'Please pay your pending dues first');
   }
 
   const car = await findVisibleCar(body.carId, end);
@@ -69,6 +69,7 @@ userBookingRouter.post('/', async (req, res) => {
 
   const [lng, lat] = car.location.coordinates;
   const rule = await radiusFor(body, Number.MAX_SAFE_INTEGER);
+  if (!rule.serviceable) throw new ApiError(400, 'Service is not available in your area');
   if (distanceKm(body, { lat, lng }) > rule.maxRadiusKm) throw new ApiError(400, 'This car is outside your area');
 
   const settings = await getSettings();

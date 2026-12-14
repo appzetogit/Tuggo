@@ -6,7 +6,7 @@ import { Button, ErrorText, inputClass } from '../components/ui.jsx';
 import { rupees } from '../format.js';
 
 const isoDay = (date) => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
-const GROUPS = { model: 'Car model', city: 'City', owner: 'Owner', day: 'Date' };
+const GROUPS = { model: 'Car model', zone: 'Zone', owner: 'Owner', day: 'Date' };
 
 export default function Reports() {
   const [by, setBy] = useState('model');

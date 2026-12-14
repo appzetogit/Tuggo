@@ -78,9 +78,58 @@ function KycCard({ doc, onDone }) {
   );
 }
 
+function OwnerApproval({ user, onDone }) {
+  const [reason, setReason] = useState('');
+  const decide = useMutation({
+    mutationFn: (body) => api(`/admin/users/${user.id}/owner-approval`, { method: 'PATCH', body }),
+    onSuccess: onDone,
+  });
+
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">Owner approval</h3>
+        <Badge status={user.ownerApproval} />
+      </div>
+      {user.ownerRejectReason && <p className="text-sm text-red-600">Reason: {user.ownerRejectReason}</p>}
+      {user.kyc.owner !== 'approved' && user.ownerApproval !== 'approved' && (
+        <p className="text-sm text-slate-500">Approve the KYC documents below first.</p>
+      )}
+      <Guard module="users">
+        <div className="flex flex-wrap gap-2">
+          {user.ownerApproval !== 'approved' && (
+            <Button variant="success" disabled={decide.isPending || user.kyc.owner !== 'approved'} onClick={() => decide.mutate({ status: 'approved' })}>
+              Approve owner
+            </Button>
+          )}
+          {user.ownerApproval !== 'rejected' && (
+            <>
+              <input
+                aria-label="Owner rejection reason"
+                placeholder="Rejection reason"
+                maxLength={300}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                className={`min-w-0 flex-1 ${inputClass}`}
+              />
+              <Button variant="danger" disabled={decide.isPending || !reason.trim()} onClick={() => decide.mutate({ status: 'rejected', reason })}>
+                Reject owner
+              </Button>
+            </>
+          )}
+        </div>
+      </Guard>
+      <ErrorText error={decide.error} />
+    </div>
+  );
+}
+
 export default function UserDrawer({ id, onClose }) {
   const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['users'] });
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['users'] });
+    queryClient.invalidateQueries({ queryKey: ['stats'] });
+  };
   const { data: user, error } = useQuery({
     queryKey: ['users', 'detail', id],
     queryFn: () => api(`/admin/users/${id}`),
@@ -126,6 +175,8 @@ export default function UserDrawer({ id, onClose }) {
                 Bank: {user.bank.accountName} · {user.bank.ifsc} · ****{user.bank.accountLast4}
               </p>
             )}
+
+            {user.roles.includes('owner') && <OwnerApproval key={user.ownerApproval} user={user} onDone={refresh} />}
 
             <h3 className="font-semibold">KYC documents</h3>
             {user.documents.length === 0 && <p className="text-sm text-slate-500">No documents uploaded yet.</p>}

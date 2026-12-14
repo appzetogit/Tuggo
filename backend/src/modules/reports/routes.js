@@ -8,7 +8,7 @@ import { Car } from '../cars/car.model.js';
 import { Brand, CarModel } from '../catalog/catalog.models.js';
 import { KycDocument } from '../kyc/kyc.model.js';
 import { Earning } from '../payouts/models.js';
-import { City, distanceKm } from '../settings/radius.js';
+import { inPolygon, Zone } from '../settings/radius.js';
 import { User } from '../users/user.model.js';
 
 const DAY = 86_400_000;
@@ -19,19 +19,20 @@ export const statsRouter = Router();
 statsRouter.use(requireAdmin);
 
 // Admin ko sirf un modules ke pending kaam dikhte hain jinki permission hai
-const ALERT_MODULE = { carApprovals: 'cars', kycDocs: 'users', disputes: 'bookings', lateTrips: 'bookings', overdue: 'bookings', handoverIssues: 'bookings' };
+const ALERT_MODULE = { carApprovals: 'cars', ownerApprovals: 'users', kycDocs: 'users', disputes: 'bookings', lateTrips: 'bookings', overdue: 'bookings', handoverIssues: 'bookings' };
 
 const alerts = async (admin) => {
   const now = new Date();
-  const [carApprovals, kycDocs, disputes, lateTrips, overdue, handoverIssues] = await Promise.all([
+  const [carApprovals, ownerApprovals, kycDocs, disputes, lateTrips, overdue, handoverIssues] = await Promise.all([
     Car.countDocuments({ status: 'pending_approval' }),
+    User.countDocuments({ roles: 'owner', ownerApproval: 'pending' }),
     KycDocument.countDocuments({ status: 'pending' }),
     Booking.countDocuments({ status: 'disputed' }),
     Booking.countDocuments({ status: 'ongoing', end: { $lt: now } }),
     Booking.countDocuments(overdueFilter(now)),
     Booking.countDocuments({ status: 'confirmed', issue: { $ne: null } }),
   ]);
-  const all = { carApprovals, kycDocs, disputes, lateTrips, overdue, handoverIssues };
+  const all = { carApprovals, ownerApprovals, kycDocs, disputes, lateTrips, overdue, handoverIssues };
   return Object.fromEntries(Object.entries(all).filter(([key]) => can(admin, ALERT_MODULE[key])));
 };
 
@@ -160,14 +161,14 @@ async function buildReport({ by, from, to }) {
       return m ? `${m.brandId?.name} ${m.name}` : 'Unknown';
     };
   }
-  if (by === 'city') {
-    // City = Radius page par bani city jiski seema me car hai
-    const [cities, cars] = await Promise.all([City.find(), Car.find({ _id: { $in: ids } }).select('location')]);
+  if (by === 'zone') {
+    // Zone = Radius page par bana zone jiske andar car hai
+    const [zones, cars] = await Promise.all([Zone.find(), Car.find({ _id: { $in: ids } }).select('location')]);
     const carMap = index(cars);
     label = (key) => {
       const coords = carMap.get(String(key))?.location?.coordinates;
       const point = coords && { lat: coords[1], lng: coords[0] };
-      return (point && cities.find((c) => distanceKm(point, c) <= c.coverKm)?.name) || 'Other';
+      return (point && zones.find((z) => inPolygon(point, z.points))?.name) || 'Other';
     };
   }
 
@@ -190,7 +191,7 @@ const cell = (value) => {
 
 statsRouter.get('/report', permit('reports'), async (req, res) => {
   const query = z
-    .object({ by: z.enum(['day', 'model', 'city', 'owner']), from: date, to: date, format: z.enum(['json', 'csv']).default('json') })
+    .object({ by: z.enum(['day', 'model', 'zone', 'owner']), from: date, to: date, format: z.enum(['json', 'csv']).default('json') })
     .refine((q) => q.from <= q.to, { path: ['to'], message: 'Invalid date range' })
     .parse(req.query);
   const rows = await buildReport(query);

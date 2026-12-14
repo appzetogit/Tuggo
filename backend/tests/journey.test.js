@@ -55,6 +55,7 @@ describe('end to end', () => {
       await admin.patch(`/admin/kyc/${doc.id}`, { status: 'approved' }).expect(200);
     };
     await approveKyc(owner, '/owner', 'id_proof');
+    await admin.patch(`/admin/users/${(await data(owner.get('/owner/profile'))).id}/owner-approval`, { status: 'approved' }).expect(200);
     await approveKyc(user, '/user', 'id_proof');
     await approveKyc(user, '/user', 'driving_licence', { expiry: '2035-01-01' });
 

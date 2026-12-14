@@ -1,11 +1,12 @@
 import {
-  BadgeCheck, CalendarCheck, Car, ChartColumn, LayoutDashboard, MapPin,
+  BadgeCheck, CalendarCheck, Car, ChartColumn, LayoutDashboard, MapPin, UserCheck,
   Percent, Send, Settings, ShieldCheck, Star, Tags, Users, Wallet,
 } from 'lucide-react';
 
 // Sidebar aur routes dono isi list se bante hain
 export const pages = [
   { path: '/', module: 'dashboard', title: 'Dashboard', icon: LayoutDashboard },
+  { path: '/owner-approvals', module: 'users', title: 'Owner Approvals', icon: UserCheck },
   { path: '/car-approvals', module: 'cars', title: 'Car Approvals', icon: BadgeCheck },
   { path: '/cars', module: 'cars', title: 'Cars', icon: Car },
   { path: '/users', module: 'users', title: 'Users / Owners', icon: Users },

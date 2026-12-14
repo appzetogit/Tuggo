@@ -6,16 +6,23 @@ import { validateId } from '../../utils/validateId.js';
 import { audit } from '../audit/audit.js';
 import { Car } from '../cars/car.model.js';
 import { visibleCarFilter, visibleOwnerStages } from '../search/visibility.js';
-import { City, getSettings } from './radius.js';
+import { getSettings, Zone } from './radius.js';
 
 const km = z.number().min(1).max(500);
 const lat = z.number().min(-90).max(90);
 const lng = z.number().min(-180).max(180);
 const ordered = [(v) => v.defaultRadiusKm <= v.maxRadiusKm, { path: ['maxRadiusKm'], message: 'Maximum cannot be less than the default' }];
 
-const globalBody = z.object({ defaultRadiusKm: km, maxRadiusKm: km }).refine(...ordered);
-const cityBody = z
-  .object({ name: z.string().trim().min(2).max(60), lat, lng, coverKm: km, defaultRadiusKm: km, maxRadiusKm: km })
+const globalBody = z
+  .object({ defaultRadiusKm: km, maxRadiusKm: km, serviceOnlyInZones: z.boolean().optional() })
+  .refine(...ordered);
+const zoneBody = z
+  .object({
+    name: z.string().trim().min(2).max(60),
+    points: z.array(z.object({ lat, lng })).min(3, 'A zone needs at least 3 points').max(100),
+    defaultRadiusKm: km,
+    maxRadiusKm: km,
+  })
   .refine(...ordered);
 
 export const radiusRouter = Router();
@@ -23,9 +30,9 @@ radiusRouter.use(requireAdmin, permit('radius'));
 radiusRouter.param('id', validateId);
 
 radiusRouter.get('/', async (_req, res) => {
-  const [settings, cities] = await Promise.all([getSettings(), City.find().sort({ name: 1 })]);
-  const { defaultRadiusKm, maxRadiusKm } = settings;
-  res.json({ success: true, data: { defaultRadiusKm, maxRadiusKm, cities } });
+  const [settings, zones] = await Promise.all([getSettings(), Zone.find().sort({ name: 1 })]);
+  const { defaultRadiusKm, maxRadiusKm, serviceOnlyInZones } = settings;
+  res.json({ success: true, data: { defaultRadiusKm, maxRadiusKm, serviceOnlyInZones, zones } });
 });
 
 radiusRouter.put('/', async (req, res) => {
@@ -37,16 +44,26 @@ radiusRouter.put('/', async (req, res) => {
   res.json({ success: true, data: body });
 });
 
-radiusRouter.post('/cities', async (req, res) => {
-  const city = await City.create(cityBody.parse(req.body));
-  await audit(req, 'settings.city.create', 'City', city._id);
-  res.status(201).json({ success: true, data: city });
+radiusRouter.post('/zones', async (req, res) => {
+  const zone = await Zone.create(zoneBody.parse(req.body));
+  await audit(req, 'settings.zone.create', 'Zone', zone._id, { name: zone.name });
+  res.status(201).json({ success: true, data: zone });
 });
 
-radiusRouter.delete('/cities/:id', async (req, res) => {
-  const city = await City.findByIdAndDelete(req.params.id);
-  if (!city) throw new ApiError(404, 'City not found');
-  await audit(req, 'settings.city.delete', 'City', city._id, { name: city.name });
+radiusRouter.put('/zones/:id', async (req, res) => {
+  const zone = await Zone.findByIdAndUpdate(req.params.id, zoneBody.parse(req.body), {
+    returnDocument: 'after',
+    runValidators: true,
+  });
+  if (!zone) throw new ApiError(404, 'Zone not found');
+  await audit(req, 'settings.zone.update', 'Zone', zone._id, { name: zone.name });
+  res.json({ success: true, data: zone });
+});
+
+radiusRouter.delete('/zones/:id', async (req, res) => {
+  const zone = await Zone.findByIdAndDelete(req.params.id);
+  if (!zone) throw new ApiError(404, 'Zone not found');
+  await audit(req, 'settings.zone.delete', 'Zone', zone._id, { name: zone.name });
   res.json({ success: true });
 });
 

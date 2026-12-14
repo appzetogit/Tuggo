@@ -20,12 +20,16 @@ function loadGoogleMaps() {
   return loading;
 }
 
-export default function RadiusMap({ center, radiusKm, cars, onPick }) {
+// draft: naya/edit ho raha zone (points ki list). Draft ke waqt radius circle chhup jata hai.
+export default function RadiusMap({ center, radiusKm, cars, zones, draft, onDraftChange, onPick }) {
   const box = useRef(null);
   const [google, setGoogle] = useState(null); // { maps, map }
   const [error, setError] = useState('');
   const pick = useRef(onPick);
   pick.current = onPick;
+  const change = useRef(onDraftChange);
+  change.current = onDraftChange;
+  const drawing = Boolean(draft);
 
   useEffect(() => {
     let active = true;
@@ -53,7 +57,7 @@ export default function RadiusMap({ center, radiusKm, cars, onPick }) {
   }, []);
 
   useEffect(() => {
-    if (!google) return undefined;
+    if (!google || drawing) return undefined;
     const { maps, map } = google;
     const dot = (position, color, scale, title) =>
       new maps.Marker({
@@ -80,7 +84,61 @@ export default function RadiusMap({ center, radiusKm, cars, onPick }) {
     ];
     map.fitBounds(circle.getBounds(), 20);
     return () => overlays.forEach((overlay) => overlay.setMap(null));
-  }, [google, center, radiusKm, cars]);
+  }, [google, center, radiusKm, cars, drawing]);
+
+  // Saved zones: sirf dikhane ke liye, click map tak jata hai
+  useEffect(() => {
+    if (!google) return undefined;
+    const { maps, map } = google;
+    const shapes = zones.map(
+      (zone) =>
+        new maps.Polygon({
+          map,
+          paths: zone.points,
+          clickable: false,
+          strokeColor: '#059669',
+          strokeWeight: 2,
+          fillColor: '#059669',
+          fillOpacity: 0.1,
+        }),
+    );
+    return () => shapes.forEach((shape) => shape.setMap(null));
+  }, [google, zones]);
+
+  // Jo zone ban raha hai: corners drag ho sakte hain
+  useEffect(() => {
+    if (!google || !draft?.length) return undefined;
+    const { maps, map } = google;
+    if (draft.length < 3) {
+      const dots = draft.map(
+        (position) =>
+          new maps.Marker({
+            map,
+            position,
+            clickable: false,
+            icon: { path: maps.SymbolPath.CIRCLE, scale: 6, fillColor: '#d97706', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 2 },
+          }),
+      );
+      return () => dots.forEach((dot) => dot.setMap(null));
+    }
+    const polygon = new maps.Polygon({
+      map,
+      paths: draft,
+      editable: true,
+      clickable: false,
+      strokeColor: '#d97706',
+      strokeWeight: 2,
+      fillColor: '#d97706',
+      fillOpacity: 0.15,
+    });
+    const path = polygon.getPath();
+    const emit = () => change.current(path.getArray().map((p) => p.toJSON()));
+    const listeners = ['set_at', 'insert_at', 'remove_at'].map((event) => path.addListener(event, emit));
+    return () => {
+      listeners.forEach((listener) => listener.remove());
+      polygon.setMap(null);
+    };
+  }, [google, draft]);
 
   return (
     <>

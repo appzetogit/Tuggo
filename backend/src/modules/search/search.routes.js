@@ -81,6 +81,9 @@ userCarRouter.get('/', async (req, res) => {
   const models = await modelsById(spec);
   if (Object.keys(spec).length) filter.modelId = { $in: [...models.values()].map((m) => m._id) };
 
+  // Zone ke bahar service band ho to koi car nahi
+  if (!rule.serviceable) filter._id = { $in: [] };
+
   const [result] = await Car.aggregate([
     {
       $geoNear: {
@@ -110,7 +113,8 @@ userCarRouter.get('/', async (req, res) => {
       page: q.page,
       radiusKm: rule.radiusKm,
       maxRadiusKm: rule.maxRadiusKm,
-      city: rule.city,
+      zone: rule.zone,
+      serviceable: rule.serviceable,
     },
   });
 });
@@ -165,6 +169,7 @@ userCarRouter.post('/:id/quote', async (req, res) => {
       },
     },
   ]);
+  if (!rule.serviceable) throw new ApiError(400, 'Service is not available in your area');
   if (!near) throw new ApiError(400, 'This car is outside your area');
 
   const { bookingBufferMinutes } = await getSettings();

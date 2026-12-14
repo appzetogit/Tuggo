@@ -14,7 +14,7 @@ const verifiedKyc = () => ({
   status: 'approved',
   $or: [{ expiry: null }, { expiry: { $gt: new Date() } }],
 });
-const activeOwner = { status: 'active', roles: 'owner' };
+const activeOwner = { status: 'active', roles: 'owner', ownerApproval: 'approved' };
 
 // $geoNear ke baad lagane wale stages: owner active aur KYC verified wali cars hi bachti hain
 export const visibleOwnerStages = () => [
