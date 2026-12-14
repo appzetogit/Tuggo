@@ -4,7 +4,7 @@ import { requireRole } from '../../middlewares/auth.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { validateId } from '../../utils/validateId.js';
 import { CarModel } from '../catalog/catalog.models.js';
-import { removeFile, saveFile, uploadSingle } from '../kyc/storage.js';
+import { filePath, removeFile, saveFile, uploadSingle } from '../kyc/storage.js';
 import { Car, DOC_TYPES, MAX_PHOTOS, PLAN_TYPES } from './car.model.js';
 import { markForReview, missingItems, publicCar } from './car.rules.js';
 
@@ -71,6 +71,15 @@ ownerCarRouter.get('/', async (req, res) => {
 });
 
 ownerCarRouter.get('/:id', async (req, res) => send(res, await findOwn(req)));
+
+// Apni car ke photos aur documents (dono ek hi route se)
+ownerCarRouter.get('/:id/files/:fileId', async (req, res) => {
+  const car = await findOwn(req);
+  const file = car.photos.id(req.params.fileId) ?? car.documents.id(req.params.fileId);
+  if (!file) throw new ApiError(404, 'File not found');
+  res.type(file.mime).set('Cache-Control', 'no-store');
+  res.sendFile(filePath(file.fileName, 'cars'), { dotfiles: 'allow' });
+});
 
 ownerCarRouter.post('/', async (req, res) => {
   const body = identity.extend(details.partial().shape).parse(req.body);

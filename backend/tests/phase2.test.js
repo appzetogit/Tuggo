@@ -1,3 +1,4 @@
+import { Car } from '../src/modules/cars/car.model.js';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -52,6 +53,15 @@ describe('catalog and car approval', () => {
     await call(owner, 'post', '/admin/catalog/brands', { name: 'X' }).expect(403);
     const seen = await call(owner, 'get', '/owner/catalog').expect(200);
     expect(seen.body.data.models).toHaveLength(1);
+  });
+
+  it('owner can load own car files, others cannot', async () => {
+    const car = await Car.create({ ownerId, modelId: new mongoose.Types.ObjectId(), regNo: 'MH12ZZ0001', year: 2022 });
+    const url = `/owner/cars/${car.id}`;
+    const saved = (await upload(`${url}/photos`, {}).expect(201)).body.data.photos[0];
+    await call(owner, 'get', `${url}/files/${saved.id}`).expect(200);
+    await call(owner, 'get', `${url}/files/${new mongoose.Types.ObjectId()}`).expect(404);
+    await call(other, 'get', `${url}/files/${saved.id}`).expect(404);
   });
 
   it('full onboarding lifecycle', async () => {

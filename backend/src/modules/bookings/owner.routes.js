@@ -4,7 +4,8 @@ import { requireRole } from '../../middlewares/auth.js';
 import { ApiError } from '../../utils/ApiError.js';
 import { validateId } from '../../utils/validateId.js';
 import { notify } from '../notifications/notification.model.js';
-import { filePath, saveFile, uploadSingle } from '../kyc/storage.js';
+import { saveFile, uploadSingle } from '../kyc/storage.js';
+import { sendBookingPhoto } from './booking.photo.js';
 import { Booking } from './booking.model.js';
 import { createBookingReview } from '../reviews/review.routes.js';
 import { assertStatus, cancel, collectDues, move, newOtp, reportIssue, returnCharges, returnOtpValid, saveBooking } from './booking.service.js';
@@ -13,6 +14,7 @@ import { bookingView, bookingViews } from './booking.view.js';
 export const ownerBookingRouter = Router();
 ownerBookingRouter.use(requireRole('owner'));
 ownerBookingRouter.param('id', validateId);
+ownerBookingRouter.param('photoId', validateId);
 
 // Unpaid bookings owner ko nahi dikhti
 const mine = (req) => ({ ownerId: req.user._id, paidAt: { $ne: null } });
@@ -50,6 +52,8 @@ ownerBookingRouter.get('/', async (req, res) => {
 ownerBookingRouter.get('/:id', async (req, res) => {
   res.json({ success: true, data: await bookingView(await find(req), 'owner') });
 });
+
+ownerBookingRouter.get('/:id/photos/:photoId', async (req, res) => sendBookingPhoto(res, await find(req), req.params.photoId));
 
 ownerBookingRouter.post('/:id/accept', async (req, res) => {
   const booking = await find(req);
@@ -150,4 +154,3 @@ ownerBookingRouter.post('/:id/review', async (req, res) => {
   res.status(201).json({ success: true, data: review });
 });
 
-export const bookingPhotoPath = (photo) => filePath(photo.fileName, 'bookings');

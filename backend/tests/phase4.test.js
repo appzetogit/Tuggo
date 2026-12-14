@@ -94,7 +94,12 @@ describe('booking engine', () => {
     expect(returned.body.data.charges).toMatchObject([{ type: 'extra_km', amount: 50000 }]);
     const damage = { type: 'damage', amount: 600000, note: 'Bumper' };
     await call(owner, 'post', `${o}/charges`, damage).expect(400); // photo ke bina nahi
-    await Booking.updateOne({ _id: created.id }, { $push: { photos: { stage: 'return', fileName: 'x.png', mime: 'image/png' } } });
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const uploaded = await request(app).post(`/api/v1${o}/photos`).set(auth(owner)).field('stage', 'return').attach('file', png, 'r.png').expect(200);
+    const [photo] = uploaded.body.data.photos;
+    await call(user, 'get', `${u}/photos/${photo.id}`).expect(200);
+    await call(owner, 'get', `${o}/photos/${photo.id}`).expect(200);
+    await call(user, 'get', `${u}/photos/${created.id}`).expect(404);
     await call(owner, 'post', `${o}/charges`, damage).expect(200);
     await call(user, 'post', `${u}/dispute`, { reason: 'Bumper pehle se tuta tha' }).expect(200);
 

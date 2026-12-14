@@ -22,7 +22,7 @@
 %% IDS           Cars, bookings, users, documents use "id". Notifications, wallet transactions,
 %%               brands, models, blocks and earnings use "_id".
 %% FILES         multipart/form-data, field name "file", JPG / PNG (PDF for documents), max 5 MB.
-%%               Car photos are private: send the Authorization header when loading the image.
+%%               All photos are private: send the Authorization header when loading an image.
 %% PHONE         10 digit Indian mobile starting 6-9, without +91.
 %% LIMITS        300 requests/minute per IP. OTP request/verify: 30 per 15 minutes per IP.
 %% -
@@ -101,7 +101,7 @@ flowchart TD
   end
 
   subgraph TRIP["6. User app: my trips"]
-    T1["GET /user/bookings<br/>GET /user/bookings/:id<br/>car name, owner, price, dues, charges, history<br/>Owner phone, car number and address<br/>appear only from confirmed"]
+    T1["GET /user/bookings<br/>GET /user/bookings/:id<br/>car name, owner, price, dues, charges, history<br/>Pickup and return photos: photos list, load with<br/>GET /user/bookings/:id/photos/:photoId<br/>Owner phone, car number and address<br/>appear only from confirmed"]
     T1 --> T2["confirmed: show startOtp (4 digits) to the owner<br/>at pickup"]
     T2 --> T3["ongoing: tap Return car<br/>POST /user/bookings/:id/return-otp<br/>returns endOtp, validMinutes = 15<br/>this moment counts as the return time"]
     T3 --> T4{"returned: check charges<br/>extra_km late damage fuel cleaning other"}
@@ -151,10 +151,11 @@ flowchart TD
     C13 --> C7
     C9 --> C14["Block dates<br/>GET and POST /owner/cars/:id/blocks<br/>body: from, to, reason<br/>DELETE /owner/cars/:id/blocks/:blockId"]
     C15["GET /owner/cars  (my cars)"]
+    C16["Show own photos and documents<br/>GET /owner/cars/:id/files/:fileId<br/>fileId = photos id or documents id<br/>send the Authorization header"]
   end
 
   subgraph OTRIP["10. Owner app: bookings and money"]
-    K1["GET /owner/bookings<br/>GET /owner/bookings/:id<br/>only paid bookings are listed"]
+    K1["GET /owner/bookings<br/>GET /owner/bookings/:id<br/>only paid bookings are listed<br/>GET /owner/bookings/:id/photos/:photoId"]
     K1 --> K2{status}
     K2 -- "requested: answer before respondBy" --> K3["POST /owner/bookings/:id/accept<br/>POST /owner/bookings/:id/reject  (reason)"]
     K2 -- confirmed --> K4["POST /owner/bookings/:id/photos<br/>stage = pickup, file"]
@@ -168,7 +169,7 @@ flowchart TD
   end
 
   subgraph GAPS["Not available in the API yet - do not build against these"]
-    G1["Push notifications and SMS<br/>Owner: loading own car photos and documents<br/>User and Owner: loading booking photos<br/>Ask the backend team before designing these screens"]
+    G1["Push notifications and SMS<br/>Ask the backend team before designing these"]
   end
 
   A4 ==>|role user| U1

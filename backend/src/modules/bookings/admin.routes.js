@@ -9,7 +9,7 @@ import { User } from '../users/user.model.js';
 import { Booking, CHARGE_TYPES, STATUSES } from './booking.model.js';
 import { assertStatus, cancel, collectDues, complete, move, overdueFilter, returnCharges, saveBooking } from './booking.service.js';
 import { bookingView, bookingViews } from './booking.view.js';
-import { bookingPhotoPath } from './owner.routes.js';
+import { sendBookingPhoto } from './booking.photo.js';
 
 export const adminBookingRouter = Router();
 adminBookingRouter.use(requireAdmin, permit('bookings'));
@@ -83,10 +83,7 @@ adminBookingRouter.get('/:id', async (req, res) => {
 });
 
 adminBookingRouter.get('/:id/photos/:photoId', async (req, res) => {
-  const photo = (await find(req.params.id)).photos.id(req.params.photoId);
-  if (!photo) throw new ApiError(404, 'Photo not found');
-  res.type(photo.mime).set('Cache-Control', 'no-store');
-  res.sendFile(bookingPhotoPath(photo), { dotfiles: 'allow' });
+  sendBookingPhoto(res, await find(req.params.id), req.params.photoId);
 });
 
 adminBookingRouter.post('/:id/cancel', async (req, res) => {

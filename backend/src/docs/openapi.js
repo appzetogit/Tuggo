@@ -44,6 +44,7 @@ const routes = {
     ['GET', '/user/bookings', 'My bookings'],
     ['POST', '/user/bookings', 'Create a booking', { body: { carId: ID, ...trip } }],
     ['GET', '/user/bookings/:id', 'Booking detail (the OTP is shown here)'],
+    ['GET', '/user/bookings/:id/photos/:photoId', 'Pickup/return photo'],
     ['POST', '/user/bookings/:id/pay', 'Start payment', { body: { useWallet: true } }],
     ['POST', '/user/bookings/:id/pay-mock', 'Dev only: mock payment'],
     ['POST', '/user/bookings/:id/pay-dues', 'Pay remaining instalments from wallet'],
@@ -79,6 +80,7 @@ const routes = {
     ['GET', '/owner/cars', 'My cars'],
     ['POST', '/owner/cars', 'Add a car (amounts in paise)', { body: { modelId: ID, regNo: 'MH12AB1234', year: 2023, address: 'Pune', location: point, plans: { daily: { price: 200000, kmLimit: 200 } }, deposit: 500000, extraKmRate: 1000, instantBooking: false } }],
     ['GET', '/owner/cars/:id', 'Car detail'],
+    ['GET', '/owner/cars/:id/files/:fileId', 'Own car photo or document'],
     ['PATCH', '/owner/cars/:id', 'Car update', { body: { plans: { daily: { price: 250000, kmLimit: 200 } } } }],
     ['POST', '/owner/cars/:id/photos', 'Photo upload', { form: { file: null } }],
     ['DELETE', '/owner/cars/:id/photos/:fileId', 'Delete photo'],
@@ -93,6 +95,7 @@ const routes = {
   'Owner: bookings': [
     ['GET', '/owner/bookings', 'Bookings'],
     ['GET', '/owner/bookings/:id', 'Detail'],
+    ['GET', '/owner/bookings/:id/photos/:photoId', 'Pickup/return photo'],
     ['POST', '/owner/bookings/:id/accept', 'Accept'],
     ['POST', '/owner/bookings/:id/reject', 'Reject', { body: reason }],
     ['POST', '/owner/bookings/:id/cancel', 'Cancel', { body: reason }],

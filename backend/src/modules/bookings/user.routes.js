@@ -18,11 +18,13 @@ import { busyCarIds, withCarLock } from './availability.js';
 import { Booking } from './booking.model.js';
 import { createBookingReview } from '../reviews/review.routes.js';
 import { assertStatus, cancel, collectDues, complete, move, newOtp, overdueFilter, reportIssue, RETURN_OTP_MINUTES, saveBooking, userRefundPercent } from './booking.service.js';
+import { sendBookingPhoto } from './booking.photo.js';
 import { bookingView, bookingViews } from './booking.view.js';
 
 export const userBookingRouter = Router();
 userBookingRouter.use(requireRole('user'));
 userBookingRouter.param('id', validateId);
+userBookingRouter.param('photoId', validateId);
 
 const find = async (req) => {
   const booking = await Booking.findOne({ _id: req.params.id, userId: req.user._id });
@@ -38,6 +40,8 @@ userBookingRouter.get('/', async (req, res) => {
 });
 
 userBookingRouter.get('/:id', async (req, res) => send(res, await find(req)));
+
+userBookingRouter.get('/:id/photos/:photoId', async (req, res) => sendBookingPhoto(res, await find(req), req.params.photoId));
 
 userBookingRouter.post('/', async (req, res) => {
   const body = z
